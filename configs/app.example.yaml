@@ -1,0 +1,15 @@
+server:
+  addr: ":8080"
+
+storage:
+  provider: "minio"
+  bucket: "goclip-videos"
+
+recommendation:
+  provider: "gorse"
+  endpoint: "http://localhost:8088"
+
+ai:
+  moderation_provider: "local-rule"
+  metadata_provider: "local-rule"
+

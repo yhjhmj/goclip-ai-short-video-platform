@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GoClip Console</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">AI Native Short Video Platform</p>
+        <h1>GoClip Console</h1>
+      </div>
+      <div class="server">
+        <span class="dot"></span>
+        <span id="serverStatus">Checking API</span>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="panel creator-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">Creator</p>
+            <h2>用户与发布</h2>
+          </div>
+          <button id="refreshFeedBtn" class="icon-btn" title="刷新 Feed">↻</button>
+        </div>
+
+        <form id="userForm" class="stack">
+          <label>
+            昵称
+            <input id="userName" name="name" value="alice" autocomplete="off" />
+          </label>
+          <button type="submit">创建用户</button>
+        </form>
+
+        <div class="current-user">
+          <span>当前用户</span>
+          <strong id="currentUser">未创建</strong>
+        </div>
+
+        <form id="videoForm" class="stack">
+          <label>
+            标题
+            <input id="videoTitle" value="Go microservice recommendation demo" />
+          </label>
+          <label>
+            描述
+            <textarea id="videoDescription" rows="4">短视频 推荐 AI agent</textarea>
+          </label>
+          <label>
+            Object Key
+            <input id="objectKey" value="videos/demo.mp4" />
+          </label>
+          <button type="submit">发布视频</button>
+        </form>
+      </section>
+
+      <section class="feed">
+        <div class="feed-head">
+          <div>
+            <p class="eyebrow">Feed</p>
+            <h2>推荐流</h2>
+          </div>
+          <div class="metric">
+            <span id="feedCount">0</span>
+            <small>items</small>
+          </div>
+        </div>
+        <div id="feedList" class="feed-list">
+          <div class="empty">创建用户并发布视频后，这里会出现推荐结果。</div>
+        </div>
+      </section>
+
+      <aside class="panel inspector">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">AI Pipeline</p>
+            <h2>审核与推荐解释</h2>
+          </div>
+        </div>
+
+        <div class="timeline">
+          <div class="step active">UPLOADED</div>
+          <div class="step active">TRANSCODING</div>
+          <div class="step active">AI_REVIEWING</div>
+          <div class="step active">PUBLISHED</div>
+        </div>
+
+        <dl class="inspect-list">
+          <div>
+            <dt>选中视频</dt>
+            <dd id="selectedVideo">暂无</dd>
+          </div>
+          <div>
+            <dt>审核风险</dt>
+            <dd id="riskLevel">-</dd>
+          </div>
+          <div>
+            <dt>AI 标签</dt>
+            <dd id="tagList">-</dd>
+          </div>
+          <div>
+            <dt>摘要</dt>
+            <dd id="summary">-</dd>
+          </div>
+          <div>
+            <dt>推荐分解释</dt>
+            <dd id="rankReason">互动分 + 完播率，过滤已看内容和高风险内容。</dd>
+          </div>
+        </dl>
+      </aside>
+    </main>
+
+    <div id="toast" class="toast" hidden></div>
+    <script src="/app.js"></script>
+  </body>
+</html>
