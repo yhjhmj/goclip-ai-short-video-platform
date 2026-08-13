@@ -24,10 +24,11 @@ func NewMemoryStore() *MemoryStore {
 	}
 }
 
-func (s *MemoryStore) SaveUser(user domain.User) {
+func (s *MemoryStore) SaveUser(user domain.User) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.users[user.ID] = user
+	return nil
 }
 
 func (s *MemoryStore) GetUser(id string) (domain.User, error) {
@@ -40,10 +41,18 @@ func (s *MemoryStore) GetUser(id string) (domain.User, error) {
 	return user, nil
 }
 
-func (s *MemoryStore) SaveVideo(video domain.Video) {
+func (s *MemoryStore) SaveVideo(video domain.Video) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if existing, ok := s.videos[video.ID]; ok {
+		video.LikeCount = existing.LikeCount
+		video.CommentCount = existing.CommentCount
+		video.FavoriteCount = existing.FavoriteCount
+		video.PlayCount = existing.PlayCount
+		video.CompletionRate = existing.CompletionRate
+	}
 	s.videos[video.ID] = video
+	return nil
 }
 
 func (s *MemoryStore) GetVideo(id string) (domain.Video, error) {
@@ -56,7 +65,7 @@ func (s *MemoryStore) GetVideo(id string) (domain.Video, error) {
 	return video, nil
 }
 
-func (s *MemoryStore) ListPublishedVideos() []domain.Video {
+func (s *MemoryStore) ListPublishedVideos() ([]domain.Video, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	videos := make([]domain.Video, 0, len(s.videos))
@@ -68,14 +77,17 @@ func (s *MemoryStore) ListPublishedVideos() []domain.Video {
 	sort.Slice(videos, func(i, j int) bool {
 		return videos[i].CreatedAt.After(videos[j].CreatedAt)
 	})
-	return videos
+	return videos, nil
 }
 
-func (s *MemoryStore) SaveInteraction(interaction domain.Interaction) {
+func (s *MemoryStore) SaveInteraction(interaction domain.Interaction) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	video, ok := s.videos[interaction.VideoID]
+	if !ok {
+		return ErrNotFound
+	}
 	s.interactions = append(s.interactions, interaction)
-	video := s.videos[interaction.VideoID]
 	switch interaction.Type {
 	case domain.InteractionView:
 		video.PlayCount++
@@ -89,9 +101,10 @@ func (s *MemoryStore) SaveInteraction(interaction domain.Interaction) {
 		video.CompletionRate = video.CompletionRate / 2
 	}
 	s.videos[interaction.VideoID] = video
+	return nil
 }
 
-func (s *MemoryStore) ListInteractionsByUser(userID string) []domain.Interaction {
+func (s *MemoryStore) ListInteractionsByUser(userID string) ([]domain.Interaction, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	items := make([]domain.Interaction, 0)
@@ -100,5 +113,5 @@ func (s *MemoryStore) ListInteractionsByUser(userID string) []domain.Interaction
 			items = append(items, interaction)
 		}
 	}
-	return items
+	return items, nil
 }

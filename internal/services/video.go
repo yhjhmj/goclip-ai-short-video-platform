@@ -1,25 +1,23 @@
 package services
 
 import (
+	"context"
 	"errors"
 	"time"
 
-	"goclip/internal/bus"
 	"goclip/internal/domain"
 	"goclip/internal/store"
 )
 
 type VideoService struct {
-	store     *store.MemoryStore
-	bus       *bus.Bus
+	store     store.Store
+	queue     EventQueue
 	moderator ModerationService
 	metadata  MetadataAgent
 }
 
-func NewVideoService(store *store.MemoryStore, bus *bus.Bus, moderator ModerationService, metadata MetadataAgent) *VideoService {
-	service := &VideoService{store: store, bus: bus, moderator: moderator, metadata: metadata}
-	bus.Subscribe(domain.EventVideoUploaded, service.handleVideoUploaded)
-	return service
+func NewVideoService(store store.Store, queue EventQueue, moderator ModerationService, metadata MetadataAgent) *VideoService {
+	return &VideoService{store: store, queue: queue, moderator: moderator, metadata: metadata}
 }
 
 type CreateVideoInput struct {
@@ -29,7 +27,7 @@ type CreateVideoInput struct {
 	ObjectKey   string `json:"object_key"`
 }
 
-func (s *VideoService) Create(input CreateVideoInput) domain.Video {
+func (s *VideoService) Create(input CreateVideoInput) (domain.Video, error) {
 	now := time.Now()
 	video := domain.Video{
 		ID:          newID("video"),
@@ -41,12 +39,16 @@ func (s *VideoService) Create(input CreateVideoInput) domain.Video {
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
-	s.store.SaveVideo(video)
-	s.bus.Publish(domain.Event{
+	if err := s.store.SaveVideo(video); err != nil {
+		return domain.Video{}, err
+	}
+	if err := s.queue.Publish(context.Background(), domain.Event{
 		Type:    domain.EventVideoUploaded,
 		Payload: domain.VideoUploadedPayload{VideoID: video.ID},
-	})
-	return video
+	}); err != nil {
+		return domain.Video{}, err
+	}
+	return video, nil
 }
 
 func (s *VideoService) Get(id string) (domain.Video, error) {
@@ -61,54 +63,8 @@ func (s *VideoService) Publish(id string) (domain.Video, error) {
 	if video.Status == domain.VideoReviewRejected {
 		return domain.Video{}, errors.New("video was rejected by moderation")
 	}
-	video.Status = domain.VideoPublished
-	video.UpdatedAt = time.Now()
-	s.store.SaveVideo(video)
-	s.bus.Publish(domain.Event{
-		Type:    domain.EventVideoPublished,
-		Payload: domain.VideoPublishedPayload{VideoID: video.ID},
-	})
+	if video.Status != domain.VideoPublished {
+		return domain.Video{}, errors.New("video is not ready to publish")
+	}
 	return video, nil
-}
-
-func (s *VideoService) handleVideoUploaded(event domain.Event) {
-	payload, ok := event.Payload.(domain.VideoUploadedPayload)
-	if !ok {
-		return
-	}
-	video, err := s.store.GetVideo(payload.VideoID)
-	if err != nil {
-		return
-	}
-	video.Status = domain.VideoTranscoding
-	video.CoverURL = "/objects/" + video.ID + "/cover.jpg"
-	video.DurationSec = 42
-	video.UpdatedAt = time.Now()
-	s.store.SaveVideo(video)
-
-	video.Status = domain.VideoAIReviewing
-	video.UpdatedAt = time.Now()
-	s.store.SaveVideo(video)
-
-	review := s.moderator.Review(video)
-	video.RiskLevel = review.RiskLevel
-	video.ReviewReason = review.Reason
-	if review.Decision != "PASS" {
-		video.Status = domain.VideoReviewRejected
-		video.UpdatedAt = time.Now()
-		s.store.SaveVideo(video)
-		return
-	}
-
-	meta := s.metadata.Generate(video)
-	video.Title = meta.SuggestedTitle
-	video.Tags = meta.Tags
-	video.Summary = meta.Summary
-	video.Status = domain.VideoPublished
-	video.UpdatedAt = time.Now()
-	s.store.SaveVideo(video)
-	s.bus.Publish(domain.Event{
-		Type:    domain.EventVideoPublished,
-		Payload: domain.VideoPublishedPayload{VideoID: video.ID},
-	})
 }

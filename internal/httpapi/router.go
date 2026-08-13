@@ -84,7 +84,12 @@ func (r *Router) createUser(w http.ResponseWriter, req *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, r.app.Users.Create(body.Name))
+	user, err := r.app.Users.Create(body.Name)
+	if err != nil {
+		writeError(w, statusCode(err), err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, user)
 }
 
 func (r *Router) createVideo(w http.ResponseWriter, req *http.Request) {
@@ -97,7 +102,11 @@ func (r *Router) createVideo(w http.ResponseWriter, req *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("author_id and object_key are required"))
 		return
 	}
-	video := r.app.Videos.Create(input)
+	video, err := r.app.Videos.Create(input)
+	if err != nil {
+		writeError(w, statusCode(err), err)
+		return
+	}
 	writeJSON(w, http.StatusAccepted, video)
 }
 
@@ -143,14 +152,22 @@ func (r *Router) createInteraction(w http.ResponseWriter, req *http.Request) {
 		writeError(w, http.StatusBadRequest, errors.New("user_id, video_id and type are required"))
 		return
 	}
-	interaction := r.app.Interactions.Create(body.UserID, body.VideoID, body.Type)
+	interaction, err := r.app.Interactions.Create(body.UserID, body.VideoID, body.Type)
+	if err != nil {
+		writeError(w, statusCode(err), err)
+		return
+	}
 	writeJSON(w, http.StatusCreated, interaction)
 }
 
 func (r *Router) feed(w http.ResponseWriter, req *http.Request) {
 	userID := req.URL.Query().Get("user_id")
 	limit, _ := strconv.Atoi(req.URL.Query().Get("limit"))
-	videos := r.app.Recommendations.Recommend(userID, limit)
+	videos, err := r.app.Recommendations.Recommend(userID, limit)
+	if err != nil {
+		writeError(w, statusCode(err), err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": videos})
 }
 

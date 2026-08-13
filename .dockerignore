@@ -1,0 +1,11 @@
+.git
+.agents
+.codex
+.vscode
+.idea
+tmp
+dist
+*.exe
+*.test
+*.log
+.env

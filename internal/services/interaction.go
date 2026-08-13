@@ -1,6 +1,8 @@
 package services
 
 import (
+	"context"
+	"errors"
 	"time"
 
 	"goclip/internal/bus"
@@ -9,15 +11,22 @@ import (
 )
 
 type InteractionService struct {
-	store *store.MemoryStore
-	bus   *bus.Bus
+	store      store.Store
+	bus        *bus.Bus
+	engagement EngagementCache
 }
 
-func NewInteractionService(store *store.MemoryStore, bus *bus.Bus) *InteractionService {
-	return &InteractionService{store: store, bus: bus}
+func NewInteractionService(store store.Store, bus *bus.Bus, engagement EngagementCache) *InteractionService {
+	return &InteractionService{store: store, bus: bus, engagement: engagement}
 }
 
-func (s *InteractionService) Create(userID, videoID string, typ domain.InteractionType) domain.Interaction {
+func (s *InteractionService) Create(userID, videoID string, typ domain.InteractionType) (domain.Interaction, error) {
+	if !validInteractionType(typ) {
+		return domain.Interaction{}, errors.New("invalid interaction type")
+	}
+	if _, err := s.store.GetUser(userID); err != nil {
+		return domain.Interaction{}, err
+	}
 	interaction := domain.Interaction{
 		ID:        newID("event"),
 		UserID:    userID,
@@ -25,10 +34,26 @@ func (s *InteractionService) Create(userID, videoID string, typ domain.Interacti
 		Type:      typ,
 		CreatedAt: time.Now(),
 	}
-	s.store.SaveInteraction(interaction)
+	if err := s.store.SaveInteraction(interaction); err != nil {
+		return domain.Interaction{}, err
+	}
+	if s.engagement != nil {
+		if err := s.engagement.RecordInteraction(context.Background(), interaction); err != nil {
+			return domain.Interaction{}, err
+		}
+	}
 	s.bus.Publish(domain.Event{
 		Type:    domain.EventInteractionMade,
 		Payload: domain.InteractionPayload{Interaction: interaction},
 	})
-	return interaction
+	return interaction, nil
+}
+
+func validInteractionType(typ domain.InteractionType) bool {
+	switch typ {
+	case domain.InteractionView, domain.InteractionLike, domain.InteractionFavorite, domain.InteractionFinish, domain.InteractionSkip:
+		return true
+	default:
+		return false
+	}
 }

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"sort"
 
 	"goclip/internal/domain"
@@ -8,20 +9,28 @@ import (
 )
 
 type RecommendationService struct {
-	store *store.MemoryStore
+	store      store.Store
+	engagement EngagementCache
 }
 
-func NewRecommendationService(store *store.MemoryStore) *RecommendationService {
-	return &RecommendationService{store: store}
+func NewRecommendationService(store store.Store, engagement EngagementCache) *RecommendationService {
+	return &RecommendationService{store: store, engagement: engagement}
 }
 
-func (s *RecommendationService) Recommend(userID string, limit int) []domain.Video {
+func (s *RecommendationService) Recommend(userID string, limit int) ([]domain.Video, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
-	videos := s.store.ListPublishedVideos()
+	videos, err := s.store.ListPublishedVideos()
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
-	for _, interaction := range s.store.ListInteractionsByUser(userID) {
+	interactions, err := s.store.ListInteractionsByUser(userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, interaction := range interactions {
 		if interaction.Type == domain.InteractionView || interaction.Type == domain.InteractionFinish || interaction.Type == domain.InteractionSkip {
 			seen[interaction.VideoID] = true
 		}
@@ -33,12 +42,22 @@ func (s *RecommendationService) Recommend(userID string, limit int) []domain.Vid
 		}
 	}
 	sort.SliceStable(filtered, func(i, j int) bool {
-		return score(filtered[i]) > score(filtered[j])
+		left := score(filtered[i])
+		right := score(filtered[j])
+		if s.engagement != nil {
+			if stats, err := s.engagement.VideoStats(context.Background(), filtered[i].ID); err == nil {
+				left = scoreWithEngagement(filtered[i], stats)
+			}
+			if stats, err := s.engagement.VideoStats(context.Background(), filtered[j].ID); err == nil {
+				right = scoreWithEngagement(filtered[j], stats)
+			}
+		}
+		return left > right
 	})
 	if len(filtered) > limit {
 		filtered = filtered[:limit]
 	}
-	return filtered
+	return filtered, nil
 }
 
 func score(video domain.Video) float64 {

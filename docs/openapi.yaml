@@ -1,0 +1,316 @@
+openapi: 3.0.3
+info:
+  title: GoClip API
+  version: 0.1.0
+  description: API for the GoClip AI native short video platform MVP.
+servers:
+  - url: http://localhost:8080
+paths:
+  /healthz:
+    get:
+      summary: Health check
+      operationId: health
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+  /api/v1/users:
+    post:
+      summary: Create a user
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos:
+    post:
+      summary: Create a video metadata record
+      operationId: createVideo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateVideoRequest"
+      responses:
+        "202":
+          description: Video accepted and pipeline started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{video_id}:
+    get:
+      summary: Get a video
+      operationId: getVideo
+      parameters:
+        - $ref: "#/components/parameters/VideoID"
+      responses:
+        "200":
+          description: Video found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/videos/{video_id}/publish:
+    post:
+      summary: Return a published video
+      description: The AI pipeline publishes videos automatically. This endpoint is idempotent for already-published videos and rejects unreviewed or rejected videos.
+      operationId: publishVideo
+      parameters:
+        - $ref: "#/components/parameters/VideoID"
+      responses:
+        "200":
+          description: Video is already published
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/interactions:
+    post:
+      summary: Create a user interaction
+      operationId: createInteraction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInteractionRequest"
+      responses:
+        "201":
+          description: Interaction created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Interaction"
+        "400":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/v1/feed:
+    get:
+      summary: Get recommendation feed
+      operationId: getFeed
+      parameters:
+        - name: user_id
+          in: query
+          schema:
+            type: string
+          example: user_123
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+          example: 10
+      responses:
+        "200":
+          description: Recommendation feed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Video"
+        "400":
+          $ref: "#/components/responses/Error"
+components:
+  parameters:
+    VideoID:
+      name: video_id
+      in: path
+      required: true
+      schema:
+        type: string
+      example: video_123
+  responses:
+    Error:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    CreateUserRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          example: alice
+    CreateVideoRequest:
+      type: object
+      required:
+        - author_id
+        - object_key
+      properties:
+        author_id:
+          type: string
+          example: user_123
+        title:
+          type: string
+          example: Go microservice recommendation demo
+        description:
+          type: string
+          example: Short video recommendation AI agent
+        object_key:
+          type: string
+          example: videos/demo.mp4
+    CreateInteractionRequest:
+      type: object
+      required:
+        - user_id
+        - video_id
+        - type
+      properties:
+        user_id:
+          type: string
+          example: user_123
+        video_id:
+          type: string
+          example: video_123
+        type:
+          $ref: "#/components/schemas/InteractionType"
+    User:
+      type: object
+      required:
+        - id
+        - name
+        - created_at
+      properties:
+        id:
+          type: string
+          example: user_123
+        name:
+          type: string
+          example: alice
+        created_at:
+          type: string
+          format: date-time
+    Video:
+      type: object
+      properties:
+        id:
+          type: string
+          example: video_123
+        author_id:
+          type: string
+          example: user_123
+        title:
+          type: string
+        description:
+          type: string
+        object_key:
+          type: string
+        cover_url:
+          type: string
+        duration_sec:
+          type: integer
+        status:
+          $ref: "#/components/schemas/VideoStatus"
+        tags:
+          type: array
+          items:
+            type: string
+        summary:
+          type: string
+        risk_level:
+          type: string
+          example: LOW
+        review_reason:
+          type: string
+        like_count:
+          type: integer
+          format: int64
+        comment_count:
+          type: integer
+          format: int64
+        favorite_count:
+          type: integer
+          format: int64
+        play_count:
+          type: integer
+          format: int64
+        completion_rate:
+          type: number
+          format: double
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Interaction:
+      type: object
+      properties:
+        id:
+          type: string
+          example: event_123
+        user_id:
+          type: string
+          example: user_123
+        video_id:
+          type: string
+          example: video_123
+        type:
+          $ref: "#/components/schemas/InteractionType"
+        created_at:
+          type: string
+          format: date-time
+    InteractionType:
+      type: string
+      enum:
+        - view
+        - like
+        - favorite
+        - finish_watch
+        - skip
+    VideoStatus:
+      type: string
+      enum:
+        - UPLOADED
+        - TRANSCODING
+        - AI_REVIEWING
+        - REVIEW_REJECTED
+        - PUBLISHED
+        - DELETED
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          example: not found

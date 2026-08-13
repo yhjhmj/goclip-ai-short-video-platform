@@ -9,14 +9,14 @@ import (
 )
 
 type UserService struct {
-	store *store.MemoryStore
+	store store.Store
 }
 
-func NewUserService(store *store.MemoryStore) *UserService {
+func NewUserService(store store.Store) *UserService {
 	return &UserService{store: store}
 }
 
-func (s *UserService) Create(name string) domain.User {
+func (s *UserService) Create(name string) (domain.User, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = "creator"
@@ -26,6 +26,8 @@ func (s *UserService) Create(name string) domain.User {
 		Name:      name,
 		CreatedAt: time.Now(),
 	}
-	s.store.SaveUser(user)
-	return user
+	if err := s.store.SaveUser(user); err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
 }
