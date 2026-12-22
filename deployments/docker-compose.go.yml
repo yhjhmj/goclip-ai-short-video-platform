@@ -1,0 +1,141 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile.go
+    environment:
+      GOCLIP_QDRANT_URL: "${GOCLIP_QDRANT_URL:-http://qdrant:6333}"
+      GOCLIP_EMBED_URL: "${GOCLIP_EMBED_URL:-}"
+      GOCLIP_EMBED_KEY: "${GOCLIP_EMBED_KEY:-}"
+      GOCLIP_EMBED_MODEL: "${GOCLIP_EMBED_MODEL:-}"
+      GOCLIP_QDRANT_KEY: "${GOCLIP_QDRANT_KEY:-}"
+      GOCLIP_QA_URL: "${GOCLIP_QA_URL:-}"
+      GOCLIP_QA_MODEL: "${GOCLIP_QA_MODEL:-}"
+      GOCLIP_QA_KEY: "${GOCLIP_QA_KEY:-}"
+      GOCLIP_ADDR: ":8080"
+      GOCLIP_MYSQL_DSN: "root:goclip@tcp(mysql:3306)/goclip?parseTime=true&charset=utf8mb4&loc=Local"
+      GOCLIP_REDIS_ADDR: "redis:6379"
+      GOCLIP_RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+      GOCLIP_MINIO_ENDPOINT: "minio:9000"
+      GOCLIP_MINIO_ACCESS_KEY: "goclip"
+      GOCLIP_MINIO_SECRET_KEY: "goclip123"
+      GOCLIP_MINIO_BUCKET: "goclip-media"
+      GOCLIP_MINIO_USE_SSL: "false"
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  worker:
+    restart: on-failure
+    build:
+      context: ..
+      dockerfile: Dockerfile.go
+    command: ["/app/worker"]
+    environment:
+      GOCLIP_QDRANT_URL: "${GOCLIP_QDRANT_URL:-http://qdrant:6333}"
+      GOCLIP_EMBED_URL: "${GOCLIP_EMBED_URL:-}"
+      GOCLIP_EMBED_KEY: "${GOCLIP_EMBED_KEY:-}"
+      GOCLIP_EMBED_MODEL: "${GOCLIP_EMBED_MODEL:-}"
+      GOCLIP_QDRANT_KEY: "${GOCLIP_QDRANT_KEY:-}"
+      GOCLIP_ASR_URL: "${GOCLIP_ASR_URL:-}"
+      GOCLIP_ASR_MODEL: "${GOCLIP_ASR_MODEL:-}"
+      GOCLIP_ASR_KEY: "${GOCLIP_ASR_KEY:-}"
+      GOCLIP_VISION_URL: "${GOCLIP_VISION_URL:-}"
+      GOCLIP_VISION_MODEL: "${GOCLIP_VISION_MODEL:-}"
+      GOCLIP_VISION_KEY: "${GOCLIP_VISION_KEY:-}"
+      GOCLIP_MYSQL_DSN: "root:goclip@tcp(mysql:3306)/goclip?parseTime=true&charset=utf8mb4&loc=Local"
+      GOCLIP_REDIS_ADDR: "redis:6379"
+      GOCLIP_RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+      GOCLIP_MINIO_ENDPOINT: "minio:9000"
+      GOCLIP_MINIO_ACCESS_KEY: "goclip"
+      GOCLIP_MINIO_SECRET_KEY: "goclip123"
+      GOCLIP_MINIO_BUCKET: "goclip-media"
+      GOCLIP_MINIO_USE_SSL: "false"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: Dockerfile.go
+    command: ["/app/migrate"]
+    environment:
+      GOCLIP_MYSQL_DSN: "root:goclip@tcp(mysql:3306)/goclip?parseTime=true&charset=utf8mb4&loc=Local"
+      GOCLIP_SCHEMA_PATH: "/app/deployments/schema.sql"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: ${DOCKERHUB_REGISTRY:-docker.io}/library/mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: goclip
+      MYSQL_DATABASE: goclip
+    volumes:
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pgoclip"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: ${DOCKERHUB_REGISTRY:-docker.io}/library/redis:7
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: ${DOCKERHUB_REGISTRY:-docker.io}/library/rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: ${DOCKERHUB_REGISTRY:-docker.io}/minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: goclip
+      MINIO_ROOT_PASSWORD: goclip123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.6
+    volumes:
+      - vector_data:/qdrant/storage
+    ports:
+      - "127.0.0.1:6333:6333"
+
+volumes:
+  vector_data:
+  minio_data:

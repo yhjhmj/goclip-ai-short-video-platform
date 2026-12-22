@@ -12,7 +12,11 @@ rabbitmq:
 
 storage:
   provider: "minio"
-  bucket: "goclip-videos"
+  endpoint: "127.0.0.1:9000"
+  access_key: "goclip"
+  secret_key: "goclip123"
+  bucket: "goclip-media"
+  use_ssl: false
 
 recommendation:
   provider: "gorse"

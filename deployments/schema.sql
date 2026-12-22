@@ -1,6 +1,8 @@
 CREATE TABLE IF NOT EXISTS users (
   id VARCHAR(64) PRIMARY KEY,
-  name VARCHAR(255) NOT NULL,
+  name VARCHAR(255) NOT NULL UNIQUE,
+  role VARCHAR(32) NOT NULL DEFAULT 'creator',
+  password_hash VARCHAR(255) NOT NULL DEFAULT '',
   created_at DATETIME NOT NULL
 );
 
@@ -10,7 +12,9 @@ CREATE TABLE IF NOT EXISTS videos (
   title VARCHAR(255) NOT NULL,
   description TEXT,
   object_key VARCHAR(512) NOT NULL,
+  media_url VARCHAR(512),
   cover_url VARCHAR(512),
+  preview_url VARCHAR(512),
   duration_sec INT NOT NULL DEFAULT 0,
   status VARCHAR(32) NOT NULL,
   tags JSON,
@@ -38,4 +42,15 @@ CREATE TABLE IF NOT EXISTS interactions (
   INDEX idx_interactions_video_id (video_id),
   CONSTRAINT fk_interactions_user_id FOREIGN KEY (user_id) REFERENCES users(id),
   CONSTRAINT fk_interactions_video_id FOREIGN KEY (video_id) REFERENCES videos(id)
+);
+CREATE TABLE IF NOT EXISTS video_outbox (
+ video_id VARCHAR(64) PRIMARY KEY,
+ due_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX pending(due_at)
+);
+CREATE TABLE IF NOT EXISTS follows (
+ viewer VARCHAR(64) NOT NULL, creator VARCHAR(64) NOT NULL, PRIMARY KEY(viewer,creator), INDEX fans(creator)
+);
+CREATE TABLE IF NOT EXISTS comments (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY, video_id VARCHAR(64) NOT NULL, author VARCHAR(64) NOT NULL, body VARCHAR(500) NOT NULL, INDEX thread(video_id,id)
 );

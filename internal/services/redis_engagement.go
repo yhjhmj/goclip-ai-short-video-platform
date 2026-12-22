@@ -63,3 +63,19 @@ func (c *RedisEngagementCache) Close() error {
 func engagementKey(videoID string) string {
 	return "goclip:video:" + videoID + ":engagement"
 }
+func (c *RedisEngagementCache) batch(ctx context.Context, videos []domain.Video) map[string]EngagementStats {
+	p := c.client.Pipeline()
+	cmds := map[string]*redis.MapStringStringCmd{}
+	out := map[string]EngagementStats{}
+	for _, v := range videos {
+		cmds[v.ID] = p.HGetAll(ctx, engagementKey(v.ID))
+	}
+	if _, err := p.Exec(ctx); err != nil {
+		return out
+	}
+	for id, cmd := range cmds {
+		values := cmd.Val()
+		out[id] = EngagementStats{LikeCount: parseInt64(values["like"]), FavoriteCount: parseInt64(values["favorite"]), PlayCount: parseInt64(values["play"]), FinishCount: parseInt64(values["finish"]), SkipCount: parseInt64(values["skip"])}
+	}
+	return out
+}

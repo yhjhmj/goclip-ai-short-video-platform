@@ -1,27 +1,10 @@
-FROM golang:1.22-alpine AS builder
-
-ARG GOPROXY=https://goproxy.cn,direct
-ENV GOPROXY=${GOPROXY}
-
-WORKDIR /src
-
-COPY go.mod go.sum ./
-RUN go mod download
-
-COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -o /out/api ./cmd/api
-RUN CGO_ENABLED=0 GOOS=linux go build -o /out/migrate ./cmd/migrate
-RUN CGO_ENABLED=0 GOOS=linux go build -o /out/worker ./cmd/worker
-
-FROM alpine:3.20
-
+FROM python:3.11-slim
 WORKDIR /app
-
-COPY --from=builder /out/api /app/api
-COPY --from=builder /out/migrate /app/migrate
-COPY --from=builder /out/worker /app/worker
-COPY deployments/schema.sql /app/deployments/schema.sql
-
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY goclip/ goclip/
+COPY deployments/schema.sql deployments/schema.sql
+COPY internal/httpapi/web/ internal/httpapi/web/
 EXPOSE 8080
-
-CMD ["/app/api"]
+CMD ["python", "-m", "uvicorn", "goclip.main:app", "--host", "0.0.0.0", "--port", "8080"]

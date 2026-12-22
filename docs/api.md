@@ -14,7 +14,21 @@ curl -X POST http://localhost:8080/api/v1/users \
   -d "{\"name\":\"alice\"}"
 ```
 
-## Create Video
+## Upload Video
+
+```bash
+curl -X POST http://localhost:8080/api/v1/videos \
+  -F "author_id=user_xxx" \
+  -F "title=Go microservice recommendation demo" \
+  -F "description=Short video recommendation AI agent" \
+  -F "video=@demo.mp4"
+```
+
+The response includes `object_key`, `media_url`, `cover_url` and `preview_url`.
+When `GOCLIP_MINIO_ENDPOINT` is set, objects are stored in MinIO. Otherwise the
+API uses in-memory media storage for local development.
+
+## Create Video Metadata (Legacy)
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/videos \
@@ -41,4 +55,3 @@ curl -X POST http://localhost:8080/api/v1/interactions \
 ```bash
 curl "http://localhost:8080/api/v1/feed?user_id=user_xxx&limit=10"
 ```
-

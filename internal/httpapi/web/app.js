@@ -1,5 +1,6 @@
 const state = {
   user: JSON.parse(localStorage.getItem("goclip:user") || "null"),
+  token: localStorage.getItem("goclip:token") || "",
   selected: null,
 };
 
@@ -7,16 +8,20 @@ const els = {
   status: document.querySelector("#serverStatus"),
   dot: document.querySelector(".dot"),
   userForm: document.querySelector("#userForm"),
+  loginBtn: document.querySelector("#loginBtn"),
   videoForm: document.querySelector("#videoForm"),
   userName: document.querySelector("#userName"),
+  userPassword: document.querySelector("#userPassword"),
   currentUser: document.querySelector("#currentUser"),
   videoTitle: document.querySelector("#videoTitle"),
   videoDescription: document.querySelector("#videoDescription"),
-  objectKey: document.querySelector("#objectKey"),
+  videoFile: document.querySelector("#videoFile"),
   refreshFeedBtn: document.querySelector("#refreshFeedBtn"),
   feedList: document.querySelector("#feedList"),
   feedCount: document.querySelector("#feedCount"),
+
   selectedVideo: document.querySelector("#selectedVideo"),
+  sourceVideoLink: document.querySelector("#sourceVideoLink"),
   riskLevel: document.querySelector("#riskLevel"),
   tagList: document.querySelector("#tagList"),
   summary: document.querySelector("#summary"),
@@ -24,8 +29,15 @@ const els = {
 };
 
 async function api(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (state.token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${state.token}`;
+  }
   const res = await fetch(path, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    headers,
     ...options,
   });
   if (!res.ok) {
@@ -36,6 +48,7 @@ async function api(path, options = {}) {
 }
 
 function toast(message) {
+  (document.querySelector('dialog[open]') || document.body).append(els.toast);
   els.toast.textContent = message;
   els.toast.hidden = false;
   clearTimeout(toast.timer);
@@ -45,7 +58,7 @@ function toast(message) {
 }
 
 function renderUser() {
-  els.currentUser.textContent = state.user ? `${state.user.name} / ${state.user.id}` : "未创建";
+  els.currentUser.textContent = state.user ? state.user.name : "登录";
 }
 
 function escapeHTML(value) {
@@ -56,58 +69,81 @@ function escapeHTML(value) {
     .replaceAll('"', "&quot;");
 }
 
-function videoScore(video) {
-  return video.like_count * 3 + video.favorite_count * 4 + video.comment_count * 2 + video.play_count + video.completion_rate * 10;
-}
-
+const $ = id => document.getElementById(id);
+const player = $('qaPlayer');
+const openAccount = () => {
+  els.userForm.hidden = !!state.user;
+  $('logout').hidden = !state.user;
+  $('account').showModal();
+};
+els.currentUser.onclick = openAccount;
+$('logout').onclick = () => {
+  localStorage.removeItem('goclip:user'); localStorage.removeItem('goclip:token'); location.reload();
+};
+document.querySelectorAll('.close').forEach(b => b.onclick = () => b.closest('dialog').close());
+document.querySelectorAll('.upload').forEach(b => b.onclick = () => state.user ? $('publish').showModal() : openAccount());
 function renderFeed(videos) {
+  state.items = videos;
   els.feedCount.textContent = videos.length;
-  if (!videos.length) {
-    els.feedList.innerHTML = '<div class="empty">暂无推荐内容。发布视频或切换用户后刷新 Feed。</div>';
+  $('feedTitle').textContent = $('searchText').value.trim() ? '搜索结果' : page==='feed' ? '为你推荐' : document.querySelector(`[data-page="${page}"]`).textContent;
+  els.feedList.innerHTML = videos.map((v,i) => {
+    const t = v.duration_sec || 0;
+    return `<button class="video-row" data-index="${i}" aria-current="${state.selected?.id === v.id}"><div class="thumb">${v.cover_url ? `<img loading="lazy" alt="" src="${escapeHTML(v.cover_url)}">` : ''}<small>${Math.floor(t/60)}:${String(t%60).padStart(2,'0')}</small></div><span><b>${escapeHTML(v.title)}</b><small>${v.play_count||0} 次播放 · ${v.like_count||0} 赞</small></span></button>`;
+  }).join('') || `<div class="empty"><svg viewBox="0 0 100 75" aria-hidden="true"><rect width="66" height="46" x="9" y="20" rx="7" fill="#b6dbf6" transform="rotate(-13 42 43)"/><rect width="68" height="48" x="23" y="14" rx="8" fill="#356bda"/><path d="M50 27v22l18-11z" fill="white"/></svg><strong>暂无推荐视频</strong>新发布的短片会出现在这里。</div>`;
+}
+function inspect(v) {
+  const ready = v.status === 'PUBLISHED';
+  const playable = ready && !!v.media_url;
+  if (state.selected?.id !== v.id || state.selected?.status !== v.status || state.selected?.media_url !== v.media_url) {
+    setMedia(v,playable);
+    $('qaAnswer').textContent = ''; $('qaSources').replaceChildren(); $('qaForm').reset();
+  }
+  const changed = state.selected?.id !== v.id || state.selected?.status !== v.status;
+  state.selected = v;
+  $('discussion').hidden = !ready;
+  if (changed && ready) loadThread(v);
+  if (!ready) $('follow').hidden = true;
+  $('details').hidden = false; $('art').hidden = playable;
+  $('qaPanel').hidden = !playable; $('ask').hidden = !playable; $('actions').hidden = !ready;
+  $('welcome').textContent = ({UPLOADED:'视频已上传',TRANSCODING:'视频转码中',AI_REVIEWING:'正在分析视频',FAILED:'处理失败',REVIEW_REJECTED:'未通过审核'})[v.status] || '暂无可播放的视频';
+  els.selectedVideo.textContent = v.title || '未命名短片';
+  els.sourceVideoLink.hidden = !playable; els.sourceVideoLink.href = playable ? v.media_url : '#';
+  els.riskLevel.textContent = ready ? `${v.play_count || 0} 次播放` : v.review_reason || '';
+  els.tagList.textContent = (v.tags || []).map(t=>'#'+t).join('  ');
+  els.summary.textContent = v.summary || v.description || '';
+  document.querySelectorAll('.video-row').forEach(b => b.setAttribute('aria-current',state.items[b.dataset.index].id === v.id));
+}
+$('searchText').onsearch = () => {if (!$('searchText').value) refreshFeed().catch(e=>toast(e.message));};
+document.querySelector("#searchForm").addEventListener("submit", e => {
+  e.preventDefault();
+  refreshFeed().catch(err => toast(err.message));
+});
+let page='feed',cursor=null,requestId=0;
+async function refreshFeed(append=false) {
+  const id=++requestId; $('more').hidden=true;
+  if(page!=='feed' && !$('searchText').value.trim()) {
+    const data=await api(`/api/v1/library/${page}?cursor=${encodeURIComponent(append?cursor:'')}`);
+    if(id!==requestId)return;
+    cursor=data.cursor; $('more').hidden=!cursor;
+    renderFeed(append?[...state.items,...data.items]:data.items);
+    if(!append && data.items.length)inspect(data.items[0]);
+    if(!data.items.length)els.feedList.textContent='这里还没有视频';
     return;
   }
-  els.feedList.innerHTML = videos
-    .map((video) => {
-      const tags = (video.tags || []).map((tag) => `<span class="tag">${escapeHTML(tag)}</span>`).join("");
-      return `
-        <article class="video-row" data-video-id="${escapeHTML(video.id)}">
-          <div class="thumb">GoClip</div>
-          <div class="video-main">
-            <h3 class="video-title">${escapeHTML(video.title)}</h3>
-            <p class="video-summary">${escapeHTML(video.summary || video.description || "No summary")}</p>
-            <div class="tags">${tags}</div>
-            <p class="video-summary">
-              <span class="status">${escapeHTML(video.status)}</span>
-              · likes ${video.like_count}
-              · plays ${video.play_count}
-              · score ${videoScore(video).toFixed(1)}
-            </p>
-            <div class="actions">
-              <button data-action="view" data-video-id="${escapeHTML(video.id)}">播放</button>
-              <button data-action="like" data-video-id="${escapeHTML(video.id)}">点赞</button>
-              <button data-action="favorite" data-video-id="${escapeHTML(video.id)}">收藏</button>
-              <button data-action="finish_watch" data-video-id="${escapeHTML(video.id)}">完播</button>
-            </div>
-          </div>
-        </article>
-      `;
-    })
-    .join("");
-}
-
-function inspect(video) {
-  state.selected = video;
-  els.selectedVideo.textContent = video ? `${video.title} / ${video.id}` : "暂无";
-  els.riskLevel.textContent = video ? `${video.risk_level || "UNKNOWN"} - ${video.review_reason || "No reason"}` : "-";
-  els.tagList.textContent = video ? (video.tags || []).join(", ") || "-" : "-";
-  els.summary.textContent = video ? video.summary || "-" : "-";
-}
-
-async function refreshFeed() {
+  const query = document.querySelector("#searchText").value.trim();
+  if (query) {
+    const data = await api(`/api/v1/search?q=${encodeURIComponent(query)}`);
+    if(id!==requestId)return;
+    renderFeed(data.items);
+    if (data.items.length) inspect(data.items[0]);
+    else document.querySelector("#feedList").textContent = "没有找到相关视频";
+    return;
+  }
   const userID = state.user?.id || "";
   const data = await api(`/api/v1/feed?user_id=${encodeURIComponent(userID)}&limit=20`);
+  if(id!==requestId)return;
   renderFeed(data.items || []);
-  if ((data.items || []).length && !state.selected) {
+  if ((data.items || []).length && (!state.selected || state.switching)) {
     inspect(data.items[0]);
   }
 }
@@ -115,24 +151,53 @@ async function refreshFeed() {
 async function checkHealth() {
   try {
     await api("/healthz");
-    els.status.textContent = "API Online";
+    els.status.textContent = "服务在线";
     els.dot.classList.add("ok");
   } catch (err) {
-    els.status.textContent = "API Offline";
+    els.status.textContent = "服务离线";
     els.dot.classList.remove("ok");
   }
 }
 
-els.userForm.addEventListener("submit", async (event) => {
+function saveSession(auth) {
+  state.user = auth.user;
+  state.token = auth.token;
+  localStorage.setItem("goclip:user", JSON.stringify(state.user));
+  localStorage.setItem("goclip:token", state.token);
+  $("account").close(); els.userForm.reset();
+  renderUser(); overview().catch(()=>{});
+}
+
+$("registerBtn").addEventListener("click", async (event) => {
   event.preventDefault();
   try {
-    state.user = await api("/api/v1/users", {
+    const auth = await api("/api/v1/auth/register", {
       method: "POST",
-      body: JSON.stringify({ name: els.userName.value }),
+      body: JSON.stringify({
+        name: els.userName.value,
+        password: els.userPassword.value,
+      }),
     });
-    localStorage.setItem("goclip:user", JSON.stringify(state.user));
-    renderUser();
-    toast("用户已创建");
+    saveSession(auth);
+    toast("注册成功并已登录");
+    await refreshFeed();
+  } catch (err) {
+    toast(err.message);
+  }
+});
+
+els.userForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  try {
+    const auth = await api("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        name: els.userName.value,
+        password: els.userPassword.value,
+      }),
+    });
+    saveSession(auth);
+    toast("登录成功");
     await refreshFeed();
   } catch (err) {
     toast(err.message);
@@ -142,26 +207,33 @@ els.userForm.addEventListener("submit", async (event) => {
 els.videoForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!state.user) {
-    toast("请先创建用户");
+    toast("请先登录");
     return;
   }
   try {
-    const video = await api("/api/v1/videos", {
-      method: "POST",
-      body: JSON.stringify({
-        author_id: state.user.id,
-        title: els.videoTitle.value,
-        description: els.videoDescription.value,
-        object_key: els.objectKey.value,
-      }),
-    });
+    if (!els.videoFile.files.length) {
+      toast("请选择一个视频文件");
+      return;
+    }
+    const button = els.videoForm.querySelector('button.primary');
+    button.disabled = true;
+    let video;
+    try { video = await submitFile(els.videoFile.files[0], button); }
+    finally { button.disabled = false; button.textContent = '上传并发布'; }
+    $("publish").close(); els.videoForm.reset();
     inspect(video);
     toast("视频已提交，AI 流程处理中");
-    setTimeout(async () => {
+    for (let n = 0; n < 300; n++) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
       const detail = await api(`/api/v1/videos/${video.id}`);
-      inspect(detail);
-      await refreshFeed();
-    }, 900);
+      if (state.selected?.id === video.id) inspect(detail);
+      if (["PUBLISHED", "FAILED", "REVIEW_REJECTED"].includes(detail.status)) {
+        toast(detail.status === "PUBLISHED" ? "视频已发布" : detail.review_reason || "处理失败");
+        await refreshFeed();
+        return;
+      }
+    }
+    toast("视频仍在处理，请稍后刷新");
   } catch (err) {
     toast(err.message);
   }
@@ -171,32 +243,221 @@ els.refreshFeedBtn.addEventListener("click", () => {
   refreshFeed().catch((err) => toast(err.message));
 });
 
-els.feedList.addEventListener("click", async (event) => {
-  const button = event.target.closest("button[data-action]");
-  const row = event.target.closest(".video-row");
-  if (button) {
-    if (!state.user) {
-      toast("请先创建用户");
-      return;
-    }
-    await api("/api/v1/interactions", {
-      method: "POST",
-      body: JSON.stringify({
-        user_id: state.user.id,
-        video_id: button.dataset.videoId,
-        type: button.dataset.action,
-      }),
+els.feedList.onclick = event => {
+  const row = event.target.closest('.video-row');
+  if (!row) return;
+  inspect(state.items[row.dataset.index]);
+  if (player.hasAttribute('src')) player.play().catch(()=>{});
+  document.querySelector('.screen').scrollIntoView({block:'nearest'});
+};
+async function interact(type) {
+  if (!state.user) return openAccount();
+  try {
+    await api('/api/v1/interactions',{method:'POST',body:JSON.stringify({video_id:state.selected.id,type})});
+    if (type==='like'||type==='favorite') toast(type==='like'?'已点赞':'已收藏');
+  } catch(err) {toast(err.message);}
+}
+$('actions').onclick = e => {if(e.target.dataset.action) interact(e.target.dataset.action);};
+let viewed;
+player.onplaying = () => {if(state.user && viewed!==state.selected.id){viewed=state.selected.id;interact('view');}};
+player.onended = () => {localStorage.removeItem(progressKey(state.selected));if(state.user) interact('finish_watch');};
+renderUser();
+checkHealth();
+refreshFeed().catch(()=>{els.feedList.textContent='加载失败，请点击刷新重试。';});
+
+document.querySelector("#qaForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!state.user) return openAccount();
+  const form = event.currentTarget;
+  const id = state.selected.id;
+  const answer = document.querySelector("#qaAnswer");
+  const sources = document.querySelector("#qaSources");
+  sources.replaceChildren();
+  answer.textContent = "正在检索字幕…";
+  form.querySelector("button").disabled = true;
+  try {
+    const result = await api(`/api/v1/videos/${encodeURIComponent(id)}/ask`, {
+      method: "POST", body: JSON.stringify({question: form.elements.question.value})
     });
-    toast("互动已记录");
-    await refreshFeed();
-    return;
-  }
-  if (row) {
-    const video = await api(`/api/v1/videos/${row.dataset.videoId}`);
-    inspect(video);
+    if (state.selected?.id !== id) return;
+    answer.textContent = result.answer;
+    for (const part of result.sources) {
+      const jump = document.createElement("button");
+      const seconds = Math.floor(part.start);
+      jump.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} · ${part.text}`;
+      jump.onclick = () => {
+        const player = document.querySelector("#qaPlayer");
+        player.currentTime = part.start;
+        player.play().catch(err => toast(err.message));
+      };
+      sources.append(jump);
+    }
+  } catch (err) {
+    if (state.selected?.id === id) answer.textContent = err.message;
+  } finally {
+    form.querySelector("button").disabled = false;
   }
 });
 
-renderUser();
-checkHealth();
-refreshFeed().catch(() => {});
+let following = new Set();
+function followState() {
+  const author=state.selected?.author_id;
+  $('follow').hidden=!author || author===state.user?.id || state.selected.status!=='PUBLISHED';
+  $('follow').textContent=following.has(author)?'取消关注':'关注作者';
+}
+async function overview(){
+  if (!state.user) { $('totals').textContent='登录后查看创作数据';return; }
+  const {stats:s,following:ids}=await api('/api/v1/me');following=new Set(ids);followState();
+  $('totals').textContent=`发布 ${s.Videos} · 播放 ${s.Views} · 粉丝 ${s.Followers} · 点赞 ${s.Likes} · 收藏 ${s.Favorites} · 评论 ${s.Comments}`;
+}
+$('studio').ontoggle=()=>{if($('studio').open) overview().catch(e=>toast(e.message));};
+$('follow').onclick=async()=>{
+  if(!state.user)return openAccount();const creator=state.selected.author_id;
+  $('follow').disabled=true;
+  try{const res=await api('/api/v1/follow',{method:'POST',body:JSON.stringify({creator,on:!following.has(creator)})});if(res.following)following.add(creator);else following.delete(creator);followState();}catch(e){toast(e.message);}finally{$('follow').disabled=false;}
+};
+let threadRequest=0;
+async function loadThread(v,text){
+  const version=++threadRequest;
+  if(!text){$('comments').replaceChildren();$('reply').reset();followState();}
+  try{const list=await api('/api/v1/comments/'+encodeURIComponent(v.id),text?{method:'POST',body:JSON.stringify({text})}:{});
+    if(version!==threadRequest||v.id!==state.selected.id)return;
+    $('comments').replaceChildren(...list.map(c=>{const p=document.createElement('p');p.textContent=`${c.author}：${c.body}`;return p;}));if(text)$('reply').reset();
+  }catch(e){toast(e.message);}
+}
+$('reply').onsubmit=async e=>{e.preventDefault();if(!state.user)return openAccount();const b=e.target.querySelector('button');b.disabled=true;try{await loadThread(state.selected,e.target.elements.text.value);}finally{b.disabled=false;}};
+$('assistant').onsubmit=async e=>{e.preventDefault();if(!state.user)return openAccount();const b=e.target.querySelector('button');b.disabled=true;try{const res=await api('/api/v1/assistant',{method:'POST',body:JSON.stringify({text:e.target.elements.text.value})});$('advice').textContent=res.answer;$('searchText').value='';renderFeed(res.items);if(res.items.length)inspect(res.items[0]);}catch(err){toast(err.message);}finally{b.disabled=false;}};
+if(state.user)overview().catch(()=>{});
+
+async function submitFile(file, button) {
+  const title = els.videoTitle.value, description = els.videoDescription.value;
+  if (file.size > 512 * 1024 * 1024) throw new Error('请选择不超过 512 MiB 的视频');
+  if (file.size <= 8 * 1024 * 1024) {
+    const data = new FormData();
+    data.append('title', title); data.append('description', description); data.append('video', file);
+    return api('/api/v1/videos', {method:'POST', body:data});
+  }
+  if (!window.crypto.subtle) throw new Error('大文件续传需要 HTTPS 或 localhost');
+  const base = '/api/v1/uploads';
+  const key = `goclip:upload:${state.user.id}:${file.name}:${file.size}:${file.lastModified}`;
+  let session;
+  const saved = localStorage.getItem(key);
+  if (saved) {
+    const r = await fetch(`${base}/${saved}`, {headers:{Authorization:`Bearer ${state.token}`}});
+    if (r.ok) session = await r.json();
+    else if (![404,410].includes(r.status)) throw new Error('暂时无法查询上传进度');
+  }
+  if (!session) {
+    session = await api(base,{method:'POST',body:JSON.stringify({size:file.size})});
+    localStorage.setItem(key,session.id);
+  }
+  const size = session.chunk_size, hashes = [];
+  for (let offset=0; offset<file.size && !session.video_id; offset+=size) {
+    const i=offset/size, blob=file.slice(offset,offset+size);
+    const raw=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
+    const hash=Array.from(new Uint8Array(raw),x=>x.toString(16).padStart(2,'0')).join('');
+    hashes.push(hash);
+    if (session.parts[i] && session.parts[i] !== hash) {
+      localStorage.removeItem(key); throw new Error('文件内容已变化，请重新提交');
+    }
+    if (!session.parts[i]) {
+      for (let retry=0; ; retry++) {
+        try {
+          const r=await fetch(`${base}/${session.id}/${i}`,{method:'PUT',headers:{Authorization:`Bearer ${state.token}`,'X-Part-SHA256':hash},body:blob});
+          if (r.ok) break;
+          if (r.status===401) throw new Error('请重新登录');
+          throw new Error('分片上传失败，请重新选择同一文件续传');
+        } catch (err) {
+          if (retry===3) throw err;
+          await new Promise(done=>setTimeout(done,500*2**retry));
+        }
+      }
+    }
+    button.textContent=`已上传 ${Math.floor(100*(offset+blob.size)/file.size)}%`;
+  }
+  const v=await api(`${base}/${session.id}/complete`,{method:'POST',body:JSON.stringify({hashes,title,description})});
+  localStorage.removeItem(key);
+  return v;
+}
+
+let hls, libraryLoad, prefetch;
+const progressKey=v=>`goclip:position:${state.user?.id||'guest'}:${v.id}`;
+function loadLibrary(){
+  if(!libraryLoad)libraryLoad=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/hls.js@1.6.13/dist/hls.min.js';
+    script.onload=()=>resolve(window.Hls);script.onerror=reject;document.head.append(script);
+  });
+  return libraryLoad;
+}
+let mediaVersion=0;
+function setMedia(v,playable){
+  const version=++mediaVersion;
+  hls?.destroy(); hls=null;player.onerror=null;player.onloadedmetadata=null;
+  player.pause(); player.removeAttribute('src');player.poster=v.cover_url||'';player.load();
+  prefetch?.abort();
+  if(!playable)return;
+  let resume=Number(localStorage.getItem(progressKey(v))||0);
+  player.onloadedmetadata=()=>{if(resume>1&&resume<player.duration-1)player.currentTime=resume;resume=0;};
+  function mp4(){
+    if(mediaVersion!==version)return;
+    const running=!player.paused;resume=player.currentTime||resume;
+    player.onerror=null; hls?.destroy();hls=null;player.src=v.media_url;
+    if(running)player.play().catch(()=>{});
+  }
+  if(!v.hls_url)return mp4();
+  if(player.canPlayType('application/vnd.apple.mpegurl')){player.onerror=mp4;player.src=v.hls_url;return;}
+  loadLibrary().then(Hls=>{
+    if(mediaVersion!==version)return;
+    if(!Hls.isSupported())return mp4();
+    hls=new Hls({maxBufferLength:16,capLevelToPlayerSize:true});
+    hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)mp4();});hls.loadSource(v.hls_url);hls.attachMedia(player);
+  }).catch(mp4);
+}
+function nextItem(){const i=state.items?.findIndex(x=>x.id===state.selected?.id);return i>=0?state.items[i+1]:null;}
+player.addEventListener('playing',()=>{
+  const next=nextItem();if(!next?.media_url||navigator.connection?.saveData)return;
+  prefetch?.abort();prefetch=new AbortController();
+  fetch(next.hls_url||next.media_url,{signal:prefetch.signal,headers:next.hls_url?{}:{Range:'bytes=0-65535'}}).catch(()=>{});
+});
+let savedAt=0;
+player.ontimeupdate=()=>{
+  if(!state.selected||!player.currentTime||player.ended||Date.now()-savedAt<1500)return;
+  savedAt=Date.now();localStorage.setItem(progressKey(state.selected),String(player.currentTime));
+};
+$('focusMode').onclick=()=>{const on=document.body.classList.toggle('focus');$('focusMode').textContent=on?'退出专注':'专注观看';};
+$('nextVideo').onclick=()=>{const next=nextItem();if(!next)return toast('已经是最后一条');inspect(next);player.addEventListener('canplay',()=>player.play().catch(()=>{}),{once:true});};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('focus'))$('focusMode').click();});
+$('shelves').onclick=async e=>{
+  const target=e.target.dataset.page;if(!target)return;
+  if(target!=='feed'&&!state.user)return openAccount();
+  page=target;$('searchText').value='';state.switching=true;
+  for(const b of document.querySelectorAll('[data-page]'))b.setAttribute('aria-pressed',b.dataset.page===page);
+  try{await refreshFeed();}catch(err){toast(err.message);}finally{state.switching=false;}
+};
+$('more').onclick=()=>refreshFeed(true).catch(err=>toast(err.message));
+$('openGuide').onclick=()=>state.user?$('guide').showModal():openAccount();
+const questions=[];
+$('guideForm').onsubmit=async e=>{
+  e.preventDefault();const form=e.target,button=form.querySelector('button'),answer=$('guideAnswer');
+  const text=form.elements.question.value;button.disabled=true;answer.textContent='正在查找字幕…';$('evidence').replaceChildren();
+  try{
+    const response=await fetch('/api/v1/assistant/stream',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${state.token}`},body:JSON.stringify({text,history:questions.slice(-3)})});
+    if(!response.ok)throw new Error((await response.json()).error||'暂时无法提问');
+    const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();let buffer='';answer.textContent='';
+    while(true){
+      const {done,value}=await reader.read();if(done)break;
+      buffer+=value;const events=buffer.split('\n\n');buffer=events.pop();
+      for(const raw of events){
+        const {sources,delta}=JSON.parse(raw.slice(6));if(delta)answer.textContent+=delta;
+        for(const [index,s] of (sources||[]).entries()){
+          const jump=document.createElement('button');jump.textContent=`[${index+1}] ${s.title} · ${Math.floor(s.start/60)}:${String(Math.floor(s.start%60)).padStart(2,'0')}　${s.text}`;
+          jump.onclick=async()=>{try{const v=await api('/api/v1/videos/'+encodeURIComponent(s.video_id));$('guide').close();inspect(v);
+            const seek=()=>{if(state.selected.id===v.id){player.currentTime=s.start;player.play().catch(()=>{});}};
+            if(player.readyState)seek();else player.addEventListener('loadedmetadata',seek,{once:true});
+          }catch(err){toast(err.message);}};$('evidence').append(jump);
+        }
+      }
+    }
+    questions.push(text);form.reset();
+  }catch(err){answer.textContent=err.message;}finally{button.disabled=false;}
+};

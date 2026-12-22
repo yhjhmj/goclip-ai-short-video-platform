@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"time"
 
 	"goclip/internal/app"
 	"goclip/internal/config"
@@ -24,6 +25,7 @@ func main() {
 	for {
 		if err := container.PipelineWorker.ProcessNext(context.Background()); err != nil {
 			log.Println("worker process error:", err)
+			time.Sleep(time.Second)
 		}
 	}
 }

@@ -4,9 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"log"
+	"time"
 
 	"goclip/internal/bus"
 	"goclip/internal/config"
+	"goclip/internal/domain"
+	"goclip/internal/media"
 	"goclip/internal/services"
 	"goclip/internal/store"
 )
@@ -18,6 +21,8 @@ type Container struct {
 	Bus             *bus.Bus
 	Queue           services.EventQueue
 	Engagement      services.EngagementCache
+	Media           media.Storage
+	Auth            *services.AuthService
 	PipelineWorker  *services.VideoPipelineWorker
 	cancelWorker    context.CancelFunc
 	Users           *services.UserService
@@ -51,6 +56,15 @@ func NewContainerWithConfig(cfg config.Config) (*Container, error) {
 		}
 		return nil, err
 	}
+	mediaStorage, err := newMediaStorage(cfg)
+	if err != nil {
+		_ = engagement.Close()
+		_ = eventQueue.Close()
+		if db != nil {
+			_ = db.Close()
+		}
+		return nil, err
+	}
 	container := &Container{
 		Config:          cfg,
 		Store:           dataStore,
@@ -58,15 +72,21 @@ func NewContainerWithConfig(cfg config.Config) (*Container, error) {
 		Bus:             eventBus,
 		Queue:           eventQueue,
 		Engagement:      engagement,
+		Media:           mediaStorage,
+		Auth:            services.NewAuthService(dataStore, cfg.Auth.JWTSecret),
 		PipelineWorker:  services.NewVideoPipelineWorker(dataStore, eventQueue, services.RuleBasedModeration{}, services.LocalMetadataAgent{}),
 		Users:           services.NewUserService(dataStore),
-		Videos:          services.NewVideoService(dataStore, eventQueue, services.RuleBasedModeration{}, services.LocalMetadataAgent{}),
+		Videos:          services.NewVideoService(dataStore, eventQueue, services.RuleBasedModeration{}, services.LocalMetadataAgent{}, mediaStorage),
 		Interactions:    services.NewInteractionService(dataStore, eventBus, engagement),
 		Recommendations: services.NewRecommendationService(dataStore, engagement),
 	}
+	container.PipelineWorker.Media = mediaStorage
+	ctx, cancel := context.WithCancel(context.Background())
+	container.cancelWorker = cancel
+	if sqlStore, ok := dataStore.(*store.MySQLStore); ok {
+		go container.dispatch(ctx, sqlStore)
+	}
 	if cfg.RabbitMQ.URL == "" {
-		ctx, cancel := context.WithCancel(context.Background())
-		container.cancelWorker = cancel
 		go container.runEmbeddedWorker(ctx)
 	}
 	return container, nil
@@ -81,6 +101,9 @@ func (c *Container) Close() error {
 	}
 	if c.Engagement != nil {
 		_ = c.Engagement.Close()
+	}
+	if c.Media != nil {
+		_ = c.Media.Close()
 	}
 	if c.DB == nil {
 		return nil
@@ -127,4 +150,44 @@ func newEngagementCache(cfg config.Config) (services.EngagementCache, error) {
 		return services.NewMemoryEngagementCache(), nil
 	}
 	return services.NewRedisEngagementCache(cfg.Redis.Addr)
+}
+
+func newMediaStorage(cfg config.Config) (media.Storage, error) {
+	if cfg.MinIO.Endpoint == "" {
+		return media.NewMemoryStorage(), nil
+	}
+	var lastErr error
+	for attempt := 0; attempt < 15; attempt++ {
+		storage, err := media.NewMinIOStorage(
+			cfg.MinIO.Endpoint,
+			cfg.MinIO.AccessKey,
+			cfg.MinIO.SecretKey,
+			cfg.MinIO.Bucket,
+			cfg.MinIO.UseSSL,
+		)
+		if err == nil {
+			return storage, nil
+		}
+		lastErr = err
+		time.Sleep(2 * time.Second)
+	}
+	return nil, lastErr
+}
+func (c *Container) dispatch(ctx context.Context, s *store.MySQLStore) {
+	for ctx.Err() == nil {
+		err := s.Dispatch(ctx, func(id string) error {
+			return c.Queue.Publish(ctx, domain.Event{Type: domain.EventVideoUploaded, Payload: domain.VideoUploadedPayload{VideoID: id}})
+		})
+		if err == nil {
+			continue
+		}
+		if err != sql.ErrNoRows {
+			log.Println("outbox:", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Second):
+		}
+	}
 }

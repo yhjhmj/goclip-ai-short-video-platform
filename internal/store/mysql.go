@@ -22,10 +22,10 @@ func NewMySQLStore(db *sql.DB) *MySQLStore {
 
 func (s *MySQLStore) SaveUser(user domain.User) error {
 	_, err := s.db.Exec(`
-		INSERT INTO users (id, name, created_at)
-		VALUES (?, ?, ?)
-		ON DUPLICATE KEY UPDATE name = VALUES(name)
-	`, user.ID, user.Name, user.CreatedAt)
+		INSERT INTO users (id, name, role, password_hash, created_at)
+		VALUES (?, ?, ?, ?, ?)
+		ON DUPLICATE KEY UPDATE name = VALUES(name), role = VALUES(role), password_hash = VALUES(password_hash)
+	`, user.ID, user.Name, user.Role, user.PasswordHash, user.CreatedAt)
 	return err
 }
 
@@ -45,24 +45,62 @@ func (s *MySQLStore) GetUser(id string) (domain.User, error) {
 	return user, nil
 }
 
+func (s *MySQLStore) GetUserByName(name string) (domain.User, error) {
+	var user domain.User
+	err := s.db.QueryRow(`
+		SELECT id, name, role, password_hash, created_at
+		FROM users
+		WHERE name = ?
+		LIMIT 1
+	`, name).Scan(&user.ID, &user.Name, &user.Role, &user.PasswordHash, &user.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.User{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.User{}, err
+	}
+	return user, nil
+}
+
 func (s *MySQLStore) SaveVideo(video domain.Video) error {
+	if video.Status != domain.VideoUploaded {
+		return saveVideo(s.db, video)
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = saveVideo(tx, video); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(`INSERT IGNORE INTO video_outbox(video_id) VALUES (?)`, video.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+func saveVideo(db interface {
+	Exec(string, ...any) (sql.Result, error)
+}, video domain.Video) error {
 	tagsJSON, err := json.Marshal(video.Tags)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`
+	_, err = db.Exec(`
 		INSERT INTO videos (
-			id, author_id, title, description, object_key, cover_url, duration_sec, status,
+			id, author_id, title, description, object_key, media_url, cover_url, preview_url, duration_sec, status,
 			tags, summary, risk_level, review_reason, like_count, comment_count,
 			favorite_count, play_count, completion_rate, created_at, updated_at
 		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON DUPLICATE KEY UPDATE
 			author_id = VALUES(author_id),
 			title = VALUES(title),
 			description = VALUES(description),
 			object_key = VALUES(object_key),
+			media_url = VALUES(media_url),
 			cover_url = VALUES(cover_url),
+			preview_url = VALUES(preview_url),
 			duration_sec = VALUES(duration_sec),
 			status = VALUES(status),
 			tags = VALUES(tags),
@@ -70,7 +108,7 @@ func (s *MySQLStore) SaveVideo(video domain.Video) error {
 			risk_level = VALUES(risk_level),
 			review_reason = VALUES(review_reason),
 			updated_at = VALUES(updated_at)
-	`, video.ID, video.AuthorID, video.Title, video.Description, video.ObjectKey, video.CoverURL,
+	`, video.ID, video.AuthorID, video.Title, video.Description, video.ObjectKey, video.MediaURL, video.CoverURL, video.PreviewURL,
 		video.DurationSec, string(video.Status), tagsJSON, video.Summary, video.RiskLevel, video.ReviewReason,
 		video.LikeCount, video.CommentCount, video.FavoriteCount, video.PlayCount, video.CompletionRate,
 		video.CreatedAt, video.UpdatedAt)
@@ -79,7 +117,7 @@ func (s *MySQLStore) SaveVideo(video domain.Video) error {
 
 func (s *MySQLStore) GetVideo(id string) (domain.Video, error) {
 	video, err := scanVideo(s.db.QueryRow(`
-		SELECT id, author_id, title, description, object_key, cover_url, duration_sec, status,
+		SELECT id, author_id, title, description, object_key, media_url, cover_url, preview_url, duration_sec, status,
 			tags, summary, risk_level, review_reason, like_count, comment_count,
 			favorite_count, play_count, completion_rate, created_at, updated_at
 		FROM videos
@@ -95,14 +133,25 @@ func (s *MySQLStore) GetVideo(id string) (domain.Video, error) {
 }
 
 func (s *MySQLStore) ListPublishedVideos() ([]domain.Video, error) {
+	return s.candidates("ORDER BY created_at DESC LIMIT 500")
+}
+func (s *MySQLStore) Recall(tags []string) ([]domain.Video, error) {
+	hot, err := s.candidates("ORDER BY like_count*3+favorite_count*4+play_count DESC LIMIT 100")
+	if err != nil || len(tags) == 0 {
+		return hot, err
+	}
+	raw, _ := json.Marshal(tags)
+	related, err := s.candidates("AND JSON_OVERLAPS(tags, ?) ORDER BY created_at DESC LIMIT 100", string(raw))
+	return append(hot, related...), err
+}
+func (s *MySQLStore) candidates(tail string, args ...any) ([]domain.Video, error) {
 	rows, err := s.db.Query(`
-		SELECT id, author_id, title, description, object_key, cover_url, duration_sec, status,
+		SELECT id, author_id, title, description, object_key, media_url, cover_url, preview_url, duration_sec, status,
 			tags, summary, risk_level, review_reason, like_count, comment_count,
 			favorite_count, play_count, completion_rate, created_at, updated_at
 		FROM videos
 		WHERE status = ?
-		ORDER BY created_at DESC
-	`, string(domain.VideoPublished))
+		`+tail, append([]any{string(domain.VideoPublished)}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -138,8 +187,13 @@ func (s *MySQLStore) SaveInteraction(interaction domain.Interaction) error {
 		return err
 	}
 
+	if interaction.Type == domain.InteractionLike || interaction.Type == domain.InteractionFavorite {
+		if err = repeated(tx, interaction); err != nil {
+			return err
+		}
+	}
 	_, err = tx.Exec(`
-		INSERT INTO interactions (id, user_id, video_id, type, created_at)
+  INSERT INTO interactions (id, user_id, video_id, type, created_at)
 		VALUES (?, ?, ?, ?, ?)
 	`, interaction.ID, interaction.UserID, interaction.VideoID, string(interaction.Type), interaction.CreatedAt)
 	if err != nil {
@@ -171,7 +225,7 @@ func (s *MySQLStore) ListInteractionsByUser(userID string) ([]domain.Interaction
 		SELECT id, user_id, video_id, type, created_at
 		FROM interactions
 		WHERE user_id = ?
-		ORDER BY created_at DESC
+		ORDER BY created_at DESC LIMIT 500
 	`, userID)
 	if err != nil {
 		return nil, err
@@ -208,7 +262,9 @@ func scanVideo(row scanner) (domain.Video, error) {
 		&video.Title,
 		&video.Description,
 		&video.ObjectKey,
+		&video.MediaURL,
 		&video.CoverURL,
+		&video.PreviewURL,
 		&video.DurationSec,
 		&status,
 		&tagsRaw,
@@ -240,4 +296,46 @@ func ConfigureMySQL(db *sql.DB) error {
 	db.SetMaxOpenConns(10)
 	db.SetMaxIdleConns(10)
 	return db.Ping()
+}
+
+func (s *MySQLStore) WithVideoLock(ctx context.Context, id string, run func() error) error {
+	c, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	var ok int
+	if err = c.QueryRowContext(ctx, "SELECT GET_LOCK(?, 5)", id).Scan(&ok); err != nil {
+		return err
+	}
+	if ok != 1 {
+		return errors.New("video task busy")
+	}
+	defer c.ExecContext(context.Background(), "SELECT RELEASE_LOCK(?)", id)
+	return run()
+}
+
+// Reserve pending tasks briefly. A crash before confirmation makes them eligible again.
+func (s *MySQLStore) Dispatch(ctx context.Context, send func(string) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var id string
+	err = tx.QueryRowContext(ctx, `SELECT video_id FROM video_outbox WHERE due_at<=NOW() ORDER BY due_at LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE video_outbox SET due_at=NOW()+INTERVAL 30 SECOND WHERE video_id=?`, id); err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return err
+	}
+	if err = send(id); err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `DELETE FROM video_outbox WHERE video_id=?`, id)
+	return err
 }

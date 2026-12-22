@@ -10,13 +10,16 @@ const (
 	VideoAIReviewing    VideoStatus = "AI_REVIEWING"
 	VideoReviewRejected VideoStatus = "REVIEW_REJECTED"
 	VideoPublished      VideoStatus = "PUBLISHED"
+	VideoFailed         VideoStatus = "FAILED"
 	VideoDeleted        VideoStatus = "DELETED"
 )
 
 type User struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Role         string    `json:"role"`
+	PasswordHash string    `json:"-"`
+	CreatedAt    time.Time `json:"created_at"`
 }
 
 type Video struct {
@@ -25,7 +28,9 @@ type Video struct {
 	Title          string      `json:"title"`
 	Description    string      `json:"description"`
 	ObjectKey      string      `json:"object_key"`
+	MediaURL       string      `json:"media_url"`
 	CoverURL       string      `json:"cover_url"`
+	PreviewURL     string      `json:"preview_url"`
 	DurationSec    int         `json:"duration_sec"`
 	Status         VideoStatus `json:"status"`
 	Tags           []string    `json:"tags"`

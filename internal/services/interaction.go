@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"log"
 	"time"
 
 	"goclip/internal/bus"
@@ -35,11 +36,17 @@ func (s *InteractionService) Create(userID, videoID string, typ domain.Interacti
 		CreatedAt: time.Now(),
 	}
 	if err := s.store.SaveInteraction(interaction); err != nil {
+		if errors.Is(err, store.ErrRepeated) {
+			interaction.ID = ""
+			return interaction, nil
+		}
 		return domain.Interaction{}, err
 	}
 	if s.engagement != nil {
-		if err := s.engagement.RecordInteraction(context.Background(), interaction); err != nil {
-			return domain.Interaction{}, err
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		if err := s.engagement.RecordInteraction(ctx, interaction); err != nil {
+			log.Print("engagement cache: ", err)
 		}
 	}
 	s.bus.Publish(domain.Event{

@@ -1,13 +1,31 @@
 services:
   api:
+    volumes:
+      - upload_data:/app/.goclip
     build:
       context: ..
       dockerfile: Dockerfile
     environment:
+      GOCLIP_AI_RPM: "${GOCLIP_AI_RPM:-120}"
+      GOCLIP_AI_CONCURRENCY: "${GOCLIP_AI_CONCURRENCY:-4}"
+      GOCLIP_QA_USD_PER_MILLION: "${GOCLIP_QA_USD_PER_MILLION:-0}"
+      GOCLIP_QDRANT_URL: "${GOCLIP_QDRANT_URL:-http://qdrant:6333}"
+      GOCLIP_EMBED_URL: "${GOCLIP_EMBED_URL:-}"
+      GOCLIP_EMBED_KEY: "${GOCLIP_EMBED_KEY:-}"
+      GOCLIP_EMBED_MODEL: "${GOCLIP_EMBED_MODEL:-}"
+      GOCLIP_QDRANT_KEY: "${GOCLIP_QDRANT_KEY:-}"
+      GOCLIP_QA_URL: "${GOCLIP_QA_URL:-}"
+      GOCLIP_QA_MODEL: "${GOCLIP_QA_MODEL:-}"
+      GOCLIP_QA_KEY: "${GOCLIP_QA_KEY:-}"
       GOCLIP_ADDR: ":8080"
       GOCLIP_MYSQL_DSN: "root:goclip@tcp(mysql:3306)/goclip?parseTime=true&charset=utf8mb4&loc=Local"
       GOCLIP_REDIS_ADDR: "redis:6379"
       GOCLIP_RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+      GOCLIP_MINIO_ENDPOINT: "minio:9000"
+      GOCLIP_MINIO_ACCESS_KEY: "goclip"
+      GOCLIP_MINIO_SECRET_KEY: "goclip123"
+      GOCLIP_MINIO_BUCKET: "goclip-media"
+      GOCLIP_MINIO_USE_SSL: "false"
     ports:
       - "8080:8080"
     depends_on:
@@ -17,16 +35,39 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      minio:
+        condition: service_started
 
   worker:
+    restart: on-failure
     build:
       context: ..
       dockerfile: Dockerfile
-    command: ["/app/worker"]
+    command: ["python", "-m", "goclip.worker"]
     environment:
+      GOCLIP_AI_RPM: "${GOCLIP_AI_RPM:-120}"
+      GOCLIP_AI_CONCURRENCY: "${GOCLIP_AI_CONCURRENCY:-4}"
+      GOCLIP_QA_USD_PER_MILLION: "${GOCLIP_QA_USD_PER_MILLION:-0}"
+      GOCLIP_QDRANT_URL: "${GOCLIP_QDRANT_URL:-http://qdrant:6333}"
+      GOCLIP_EMBED_URL: "${GOCLIP_EMBED_URL:-}"
+      GOCLIP_EMBED_KEY: "${GOCLIP_EMBED_KEY:-}"
+      GOCLIP_EMBED_MODEL: "${GOCLIP_EMBED_MODEL:-}"
+      GOCLIP_QDRANT_KEY: "${GOCLIP_QDRANT_KEY:-}"
+      GOCLIP_HLS: "${GOCLIP_HLS:-1}"
+      GOCLIP_ASR_URL: "${GOCLIP_ASR_URL:-}"
+      GOCLIP_ASR_MODEL: "${GOCLIP_ASR_MODEL:-}"
+      GOCLIP_ASR_KEY: "${GOCLIP_ASR_KEY:-}"
+      GOCLIP_VISION_URL: "${GOCLIP_VISION_URL:-}"
+      GOCLIP_VISION_MODEL: "${GOCLIP_VISION_MODEL:-}"
+      GOCLIP_VISION_KEY: "${GOCLIP_VISION_KEY:-}"
       GOCLIP_MYSQL_DSN: "root:goclip@tcp(mysql:3306)/goclip?parseTime=true&charset=utf8mb4&loc=Local"
       GOCLIP_REDIS_ADDR: "redis:6379"
       GOCLIP_RABBITMQ_URL: "amqp://guest:guest@rabbitmq:5672/"
+      GOCLIP_MINIO_ENDPOINT: "minio:9000"
+      GOCLIP_MINIO_ACCESS_KEY: "goclip"
+      GOCLIP_MINIO_SECRET_KEY: "goclip123"
+      GOCLIP_MINIO_BUCKET: "goclip-media"
+      GOCLIP_MINIO_USE_SSL: "false"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -34,18 +75,27 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      minio:
+        condition: service_started
 
   migrate:
     build:
       context: ..
       dockerfile: Dockerfile
-    command: ["/app/migrate"]
+    command: ["python", "-c", "from goclip.db import init; init()"]
     environment:
       GOCLIP_MYSQL_DSN: "root:goclip@tcp(mysql:3306)/goclip?parseTime=true&charset=utf8mb4&loc=Local"
       GOCLIP_SCHEMA_PATH: "/app/deployments/schema.sql"
     depends_on:
       mysql:
         condition: service_healthy
+
+  gateway:
+    image: nginx:1.27-alpine
+    profiles: [gateway]
+    ports: ['127.0.0.1:8088:80']
+    volumes: ['./nginx.conf:/etc/nginx/conf.d/default.conf:ro']
+    depends_on: [api]
 
   mysql:
     image: ${DOCKERHUB_REGISTRY:-docker.io}/library/mysql:8
@@ -84,9 +134,7 @@ services:
       retries: 20
 
   minio:
-    profiles:
-      - object-storage
-    image: ${DOCKERHUB_REGISTRY:-docker.io}/minio/minio
+    image: ${DOCKERHUB_REGISTRY:-docker.io}/minio/minio:latest
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: goclip
@@ -94,3 +142,17 @@ services:
     ports:
       - "9000:9000"
       - "9001:9001"
+    volumes:
+      - minio_data:/data
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.6
+    volumes:
+      - vector_data:/qdrant/storage
+    ports:
+      - "127.0.0.1:6333:6333"
+
+volumes:
+  upload_data:
+  vector_data:
+  minio_data:

@@ -11,6 +11,9 @@ import (
 var ErrNotFound = errors.New("not found")
 
 type MemoryStore struct {
+	edges        map[[2]string]bool
+	threads      map[string][]Comment
+	reactions    map[[3]string]bool
 	mu           sync.RWMutex
 	users        map[string]domain.User
 	videos       map[string]domain.Video
@@ -39,6 +42,17 @@ func (s *MemoryStore) GetUser(id string) (domain.User, error) {
 		return domain.User{}, ErrNotFound
 	}
 	return user, nil
+}
+
+func (s *MemoryStore) GetUserByName(name string) (domain.User, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, user := range s.users {
+		if user.Name == name {
+			return user, nil
+		}
+	}
+	return domain.User{}, ErrNotFound
 }
 
 func (s *MemoryStore) SaveVideo(video domain.Video) error {
@@ -86,6 +100,16 @@ func (s *MemoryStore) SaveInteraction(interaction domain.Interaction) error {
 	video, ok := s.videos[interaction.VideoID]
 	if !ok {
 		return ErrNotFound
+	}
+	if interaction.Type == domain.InteractionLike || interaction.Type == domain.InteractionFavorite {
+		if s.reactions == nil {
+			s.reactions = map[[3]string]bool{}
+		}
+		key := [3]string{interaction.UserID, interaction.VideoID, string(interaction.Type)}
+		if s.reactions[key] {
+			return ErrRepeated
+		}
+		s.reactions[key] = true
 	}
 	s.interactions = append(s.interactions, interaction)
 	switch interaction.Type {

@@ -1,0 +1,16 @@
+services:
+  sql:
+    image: mysql:8
+    environment: {MYSQL_DATABASE: lab, MYSQL_ROOT_PASSWORD: labonly}
+    ports: ['127.0.0.1:15433:3306']
+    healthcheck:
+      test: [CMD, mysql, -uroot, -plabonly, lab, -e, 'SELECT 1']
+      interval: 3s
+      retries: 30
+  cache:
+    image: redis:7
+    ports: ['127.0.0.1:15434:6379']
+  mq:
+    image: rabbitmq:3-management
+    environment: {RABBITMQ_DEFAULT_USER: lab, RABBITMQ_DEFAULT_PASS: labonly}
+    ports: ['127.0.0.1:15435:5672']

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
@@ -11,8 +12,9 @@ import (
 )
 
 type RabbitMQEventQueue struct {
-	conn *amqp.Connection
-	ch   *amqp.Channel
+	pending amqp.Delivery
+	conn    *amqp.Connection
+	ch      *amqp.Channel
 }
 
 func NewRabbitMQEventQueue(url string) (*RabbitMQEventQueue, error) {
@@ -23,6 +25,10 @@ func NewRabbitMQEventQueue(url string) (*RabbitMQEventQueue, error) {
 	ch, err := conn.Channel()
 	if err != nil {
 		_ = conn.Close()
+		return nil, err
+	}
+	if err := ch.Confirm(false); err != nil {
+		conn.Close()
 		return nil, err
 	}
 	return &RabbitMQEventQueue{conn: conn, ch: ch}, nil
@@ -37,11 +43,24 @@ func (q *RabbitMQEventQueue) Publish(ctx context.Context, event domain.Event) er
 	if err != nil {
 		return err
 	}
-	return q.ch.PublishWithContext(ctx, "", name, false, false, amqp.Publishing{
+	confirm, err := q.ch.PublishWithDeferredConfirmWithContext(ctx, "", name, false, false, amqp.Publishing{
 		ContentType:  "application/json",
 		DeliveryMode: amqp.Persistent,
 		Body:         body,
 	})
+	if err != nil {
+		return err
+	}
+	wait, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	ok, err := confirm.WaitContext(wait)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("broker rejected event")
+	}
+	return nil
 }
 
 func (q *RabbitMQEventQueue) Consume(ctx context.Context, eventType domain.EventType) (domain.Event, error) {
@@ -49,24 +68,40 @@ func (q *RabbitMQEventQueue) Consume(ctx context.Context, eventType domain.Event
 	if _, err := q.ch.QueueDeclare(name, true, false, false, false, nil); err != nil {
 		return domain.Event{}, err
 	}
-	deliveries, err := q.ch.Consume(name, "", false, false, false, false, nil)
-	if err != nil {
-		return domain.Event{}, err
-	}
-	select {
-	case delivery := <-deliveries:
-		event, err := decodeEvent(delivery.Body)
+	for {
+		if ctx.Err() != nil {
+			return domain.Event{}, ctx.Err()
+		}
+		d, ok, err := q.ch.Get(name, false)
 		if err != nil {
-			_ = delivery.Nack(false, false)
 			return domain.Event{}, err
 		}
-		if err := delivery.Ack(false); err != nil {
+		if !ok {
+			select {
+			case <-ctx.Done():
+				return domain.Event{}, ctx.Err()
+			case <-time.After(250 * time.Millisecond):
+			}
+			continue
+		}
+		event, err := decodeEvent(d.Body)
+		if err != nil {
+			_ = d.Reject(false)
 			return domain.Event{}, err
 		}
+		q.pending = d
 		return event, nil
-	case <-ctx.Done():
-		return domain.Event{}, ctx.Err()
 	}
+}
+
+// Each worker owns a queue and processes one delivery at a time.
+func (q *RabbitMQEventQueue) finish(ctx context.Context, err error) error {
+	d := q.pending
+	q.pending = amqp.Delivery{}
+	if err != nil {
+		return errors.Join(err, d.Nack(false, true))
+	}
+	return d.Ack(false)
 }
 
 func (q *RabbitMQEventQueue) Close() error {
@@ -117,4 +152,24 @@ func decodeEvent(body []byte) (domain.Event, error) {
 	default:
 		return domain.Event{}, errors.New("unsupported event type")
 	}
+}
+func (q *RabbitMQEventQueue) dead(ctx context.Context) error {
+	name := "goclip.video_uploaded.dead"
+	if _, err := q.ch.QueueDeclare(name, true, false, false, false, nil); err != nil {
+		return err
+	}
+	c, err := q.ch.PublishWithDeferredConfirmWithContext(ctx, "", name, false, false, amqp.Publishing{ContentType: "application/json", DeliveryMode: amqp.Persistent, Body: q.pending.Body})
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	ok, err := c.WaitContext(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("dead letter unconfirmed")
+	}
+	return nil
 }

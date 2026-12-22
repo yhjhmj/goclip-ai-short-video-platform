@@ -62,7 +62,10 @@ func (c *MemoryEngagementCache) Close() error {
 }
 
 func scoreWithEngagement(video domain.Video, stats EngagementStats) float64 {
-	return score(video) + float64(stats.LikeCount*3+stats.FavoriteCount*4+stats.PlayCount+stats.FinishCount*10-stats.SkipCount*3)
+	video.LikeCount = max(video.LikeCount, stats.LikeCount)
+	video.PlayCount = max(video.PlayCount, stats.PlayCount)
+	video.FavoriteCount = max(video.FavoriteCount, stats.FavoriteCount)
+	return score(video) + float64(stats.FinishCount*10-stats.SkipCount*3)
 }
 
 func parseInt64(value string) int64 {

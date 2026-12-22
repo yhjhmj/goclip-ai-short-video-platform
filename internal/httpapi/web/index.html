@@ -1,120 +1,32 @@
 <!doctype html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>GoClip Console</title>
-    <link rel="stylesheet" href="/styles.css" />
-  </head>
-  <body>
-    <header class="topbar">
-      <div>
-        <p class="eyebrow">AI Native Short Video Platform</p>
-        <h1>GoClip Console</h1>
-      </div>
-      <div class="server">
-        <span class="dot"></span>
-        <span id="serverStatus">Checking API</span>
-      </div>
-    </header>
-
-    <main class="shell">
-      <section class="panel creator-panel">
-        <div class="panel-head">
-          <div>
-            <p class="eyebrow">Creator</p>
-            <h2>用户与发布</h2>
-          </div>
-          <button id="refreshFeedBtn" class="icon-btn" title="刷新 Feed">↻</button>
-        </div>
-
-        <form id="userForm" class="stack">
-          <label>
-            昵称
-            <input id="userName" name="name" value="alice" autocomplete="off" />
-          </label>
-          <button type="submit">创建用户</button>
-        </form>
-
-        <div class="current-user">
-          <span>当前用户</span>
-          <strong id="currentUser">未创建</strong>
-        </div>
-
-        <form id="videoForm" class="stack">
-          <label>
-            标题
-            <input id="videoTitle" value="Go microservice recommendation demo" />
-          </label>
-          <label>
-            描述
-            <textarea id="videoDescription" rows="4">短视频 推荐 AI agent</textarea>
-          </label>
-          <label>
-            Object Key
-            <input id="objectKey" value="videos/demo.mp4" />
-          </label>
-          <button type="submit">发布视频</button>
-        </form>
-      </section>
-
-      <section class="feed">
-        <div class="feed-head">
-          <div>
-            <p class="eyebrow">Feed</p>
-            <h2>推荐流</h2>
-          </div>
-          <div class="metric">
-            <span id="feedCount">0</span>
-            <small>items</small>
-          </div>
-        </div>
-        <div id="feedList" class="feed-list">
-          <div class="empty">创建用户并发布视频后，这里会出现推荐结果。</div>
-        </div>
-      </section>
-
-      <aside class="panel inspector">
-        <div class="panel-head">
-          <div>
-            <p class="eyebrow">AI Pipeline</p>
-            <h2>审核与推荐解释</h2>
-          </div>
-        </div>
-
-        <div class="timeline">
-          <div class="step active">UPLOADED</div>
-          <div class="step active">TRANSCODING</div>
-          <div class="step active">AI_REVIEWING</div>
-          <div class="step active">PUBLISHED</div>
-        </div>
-
-        <dl class="inspect-list">
-          <div>
-            <dt>选中视频</dt>
-            <dd id="selectedVideo">暂无</dd>
-          </div>
-          <div>
-            <dt>审核风险</dt>
-            <dd id="riskLevel">-</dd>
-          </div>
-          <div>
-            <dt>AI 标签</dt>
-            <dd id="tagList">-</dd>
-          </div>
-          <div>
-            <dt>摘要</dt>
-            <dd id="summary">-</dd>
-          </div>
-          <div>
-            <dt>推荐分解释</dt>
-            <dd id="rankReason">互动分 + 完播率，过滤已看内容和高风险内容。</dd>
-          </div>
-        </dl>
-      </aside>
-    </main>
-
-    <div id="toast" class="toast" hidden></div>
-    <script src="/app.js"></script>
-  </body>
-</html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GoClip · 放映室</title><link rel="stylesheet" href="/styles.css"></head>
+<body>
+<header><nav><a href="/" class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#164bce"/><path d="M23 11A10 10 0 1 0 26 22" stroke="white" stroke-width="4" fill="none"/><path fill="#abf4ea" d="M16 12v13l12-7z"/></svg>GoClip</a>
+<form id="searchForm"><input type="search" maxlength="300" id="searchText" aria-label="搜索视频" placeholder="搜索视频、话题或字幕"><button aria-label="搜索"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></form>
+<button class="primary upload">＋ 发布视频</button><button id="currentUser">登录</button></nav></header>
+<div id="shelves" aria-label="浏览视频"><button data-page="feed" aria-pressed="true">推荐</button><button data-page="discover">发现</button><button data-page="following">关注</button><button data-page="mine">我的发布</button><button data-page="like">喜欢</button><button data-page="favorite">收藏</button><button data-page="history">观看历史</button><button id="openGuide">✦ 问视频</button></div>
+<dialog id="guide"><button class="close" aria-label="关闭">×</button><h2>跨视频问答</h2><p>从多条视频中查找字幕，点击出处回到对应画面。</p><form id="guideForm"><input name="question" required maxlength="500" placeholder="例如：视频里提到哪些拍摄技巧？" aria-label="跨视频问题"><button class="primary">提问</button></form><p id="guideAnswer" aria-live="polite"></p><div id="evidence"></div></dialog>
+<main><section class="screen"><div id="art">
+<svg aria-hidden="true" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" width="100%" height="100%">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#85c7fb"/><stop offset="1" stop-color="#ffeec4"/></linearGradient><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#3db3cc"/><stop offset="1" stop-color="#0552ae"/></linearGradient><filter id="grain"><feTurbulence baseFrequency=".6" numOctaves="3" stitchTiles="stitch"/></filter></defs>
+<path fill="url(#sky)" d="M0 0h1000v360H0z"/><circle cx="716" cy="198" r="99" fill="#fff6d1"/>
+<path fill="#fffbed" d="M-40 126Q22 116 50 119Q86 49 170 99Q206 97 224 115L351 132H0M749 84l76-11q36-50 89-19q39-17 60 8l60 20Z"/>
+<path d="M0 272L132 211 211 253 310 223 465 295 554 264 730 316H0" fill="#75a1b8"/><path d="M0 303H1000V600H0z" fill="url(#sea)"/>
+<path fill="#fbf7ce" d="M618 303h200l-61 6 79 6-126 4 51 9-111 3 57-9-87-4 66-7zM603 342h149l-94 5zm54 18h122l-92 5zM71 342h332l-202 4zM240 371h182l-87 5zM690 385h82l-70 4z"/>
+<path fill="#174280" d="M1000 190L931 205 902 228 850 247 818 287 756 311 1000 333z"/><path fill="#296c75" d="M1000 175L937 202 882 213 851 251 968 223 1000 241z"/>
+<g transform="translate(874 130)"><path fill="#fff9e5" d="M-8 25h25l8 63-41 12z"/><path fill="#e35b43" d="M-11 43h31l3 20h-36zM-17 12 4-4 26 12z"/><path d="M-10 12h29v15h-29z" fill="#203d67"/><path fill="#ffd588" d="M-5 14H8v10H-5z"/></g>
+<g fill="none" stroke="#183c63" stroke-width="3"><path d="M471 156q17-4 29 11 7-19 28-24M546 121q12-2 20 8 6-14 20-14M400 112q10-2 17 8 4-11 17-14"/></g>
+<path fill="#fff9e5" d="M540 256v94h-58zM547 278v72h36zM480 356h110l-19 12h-75z"/><path fill="#194481" d="M540 255h4v100h-4zM446 372h143l-77 4z"/>
+<path fill="#133a69" d="M0 250l114 60 64 80 204 58 117 152H0zM1000 350l-116 39-56 67-174 79-60 65h406z"/>
+<path fill="#0e2854" d="M0 381Q294 385 574 600H0M1000 430Q801 459 520 600h480z"/><path filter="url(#grain)" opacity=".14" d="M0 0h1000v600H0z"/></svg>
+<div class="caption"><small>GOCLIP &nbsp; / &nbsp; 放映室</small><h1 id="welcome">放映你的第一支短片</h1><button class="upload">＋ 上传视频</button></div></div>
+<div id="qaPanel" hidden><video id="qaPlayer" controls playsinline preload="metadata"></video><div id="controls"><button id="focusMode">专注观看</button><button id="nextVideo">下一条 →</button></div></div>
+<div id="details" hidden><div class="line"><h1 id="selectedVideo"></h1><a id="sourceVideoLink" target="_blank" rel="noreferrer">原片 ↗</a></div><div id="tagList"></div><p id="summary"></p>
+<div class="line"><div id="actions"><button data-action="like">♡ 点赞</button> <button data-action="favorite">☆ 收藏</button></div><span id="riskLevel"></span></div>
+<button id="follow" hidden>关注作者</button><section id="ask"><h2>视频问答</h2><form id="qaForm"><input name="question" aria-label="视频问题" required maxlength="500" placeholder="问问这段视频，或查找一句字幕"><button class="primary">提问</button></form><p id="qaAnswer" aria-live="polite"></p><div id="qaSources"></div></section><section id="discussion"><h2>最新讨论</h2><form id="reply"><input name="text" maxlength="500" required placeholder="写下你的评论"><button class="primary">发表</button></form><div id="comments"></div></section></div>
+</section>
+<aside><details id="studio"><summary>创作中心</summary><p id="totals"></p><form id="assistant"><input name="text" required maxlength="500" placeholder="今天想看什么？"><button>推荐</button></form><p id="advice"></p></details><div class="line"><h2><span id="feedTitle">为你推荐</span> <small id="feedCount">0</small></h2><button id="refreshFeedBtn">↻ 刷新</button></div><div id="feedList" aria-live="polite">正在加载…</div><button id="more" hidden>加载更多</button></aside></main>
+<footer><span class="dot"></span><span id="serverStatus">连接中</span></footer>
+<dialog id="account"><button class="close" aria-label="关闭">×</button><h2>我的账号</h2><form id="userForm"><label>昵称<input id="userName" autocomplete="username" required></label><label>密码<input id="userPassword" type="password" autocomplete="current-password" required></label><button class="primary" type="submit" id="loginBtn">登录</button><button id="registerBtn" type="button">注册并登录</button></form><button id="logout" hidden>退出登录</button></dialog>
+<dialog id="publish"><button class="close" aria-label="关闭">×</button><h2>发布视频</h2><form id="videoForm"><label>视频文件<input id="videoFile" type="file" accept="video/*" required></label><label>标题<input id="videoTitle" placeholder="选填"></label><label>描述<textarea id="videoDescription" rows="3"></textarea></label><button class="primary">上传并发布</button></form></dialog>
+<div id="toast" role="status" hidden></div><script src="/app.js"></script></body></html>

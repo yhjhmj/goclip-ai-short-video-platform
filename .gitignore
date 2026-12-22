@@ -7,3 +7,13 @@
 tmp/
 dist/
 .env
+
+.local-media/
+.gocache/
+.tmp-go-cache/
+
+.venv/
+.goclip/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
