@@ -6,7 +6,7 @@ import re
 
 import httpx
 
-from . import budget
+from . import budget, telemetry
 from .db import cfg
 
 log = logging.getLogger(__name__)
@@ -15,6 +15,15 @@ client = httpx.Client(timeout=40)
 
 
 def model(kind, **kwargs):
+    with telemetry.span("model." + kind.lower()) as current:
+        result = _model(kind, **kwargs)
+        current.set_attribute("model.available", bool(result))
+        if not result:
+            telemetry.events.labels("model_unavailable").inc()
+        return result
+
+
+def _model(kind, **kwargs):
     url = cfg(kind + "_URL")
     if not url:
         return {}
@@ -115,14 +124,20 @@ def terms(text):
 
 def qdrant(method, path, body):
     suffix = hashlib.sha256(cfg("EMBED_MODEL").encode()).hexdigest()
+    if cfg("QDRANT_URL") == "local":
+        from .local_vectors import request
+
+        with telemetry.span("qdrant.local"):
+            return request("goclip_" + suffix, path, body)
     url = cfg("QDRANT_URL").rstrip("/") + "/collections/goclip_" + suffix + path
-    res = client.request(
-        method,
-        url,
-        json=body,
-        headers={"api-key": cfg("QDRANT_KEY")} if cfg("QDRANT_KEY") else {},
-        timeout=2,
-    )
+    with telemetry.span("qdrant"):
+        res = client.request(
+            method,
+            url,
+            json=body,
+            headers={"api-key": cfg("QDRANT_KEY")} if cfg("QDRANT_KEY") else {},
+            timeout=2,
+        )
     if res.status_code == 409 and not path:
         return None
     res.raise_for_status()
@@ -135,7 +150,7 @@ def vectors(texts):
     data = model(
         "EMBED",
         json={"model": cfg("EMBED_MODEL"), "input": [x[:1500] for x in texts]},
-        timeout=2,
+        timeout=10,
     ).get("data", [])
     return (
         [x["embedding"] for x in sorted(data, key=lambda x: x["index"])]
@@ -144,12 +159,36 @@ def vectors(texts):
     )
 
 
-def index(vid, description, parts):
+def rerank(query, ranked, docs):
+    if not cfg("RERANK_URL") or len(ranked) < 2:
+        return ranked
+    top = ranked[:16]
+    data = model(
+        "RERANK",
+        timeout=6,
+        json={
+            "model": cfg("RERANK_MODEL"),
+            "query": query,
+            "documents": [docs[key]["text"][:1200] for key, _ in top],
+            "top_n": len(top),
+            "return_documents": False,
+        },
+    )
+    results = data.get("results")
+    if not isinstance(results, list) or len(results) != len(top):
+        return ranked
+    order = [item.get("index") for item in results if isinstance(item, dict)]
+    if not all(type(i) is int for i in order) or set(order) != set(range(len(top))):
+        return ranked
+    return [top[i] for i in order] + ranked[len(top) :]
+
+
+def index(vid, description, parts, offset=0, commit=None):
     values = [description] + [s["text"] for s in parts]
-    for start in range(0, len(values), 16):
+    for start in range(offset, len(values), 16):
         batch = vectors(values[start : start + 16])
-        if not batch:
-            return
+        if len(batch) != len(values[start : start + 16]):
+            raise ValueError("incomplete embedding batch")
         if not start:
             qdrant(
                 "PUT", "", {"vectors": {"size": len(batch[0]), "distance": "Cosine"}}
@@ -165,6 +204,8 @@ def index(vid, description, parts):
                 }
             )
         qdrant("PUT", "/points?wait=true", {"points": points})
+        if commit:
+            commit(start + len(batch))
 
 
 def nearest(query, **filters):

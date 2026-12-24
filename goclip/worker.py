@@ -11,7 +11,8 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from . import ai, feed
+from . import ai, feed, outbox, telemetry, timeline
+from .checkpoints import step
 from .db import DATA, ROOT, cfg, first, init, uid, video, write
 
 log = logging.getLogger(__name__)
@@ -188,61 +189,77 @@ def process(vid, owner):
     with tempfile.TemporaryDirectory(dir=DATA) as tmp:
         root = Path(tmp)
         if v["media_url"]:
-            source = root / "input"
-            if storage():
-                storage().fget_object(BUCKET, v["object_key"], str(source))
-            else:
-                source = BASE / v["object_key"]
             play = root / "play.mp4"
             images = [root / "cover.jpg", root / "preview.jpg"]
-            progress = ff(
-                "-protocol_whitelist",
-                "file",
-                "-i",
-                source,
-                "-progress",
-                "pipe:1",
-                "-map",
-                "0:v:0",
-                "-map",
-                "0:a:0?",
-                "-vf",
-                "scale=min(1280\\,iw):min(1280\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2",
-                "-c:v",
-                "libx264",
-                "-threads",
-                "2",
-                "-preset",
-                "veryfast",
-                "-pix_fmt",
-                "yuv420p",
-                "-c:a",
-                "aac",
-                "-movflags",
-                "+faststart",
-                play,
-                "-vf",
-                "scale=480:-2",
-                "-frames:v",
-                "1",
-                images[0],
-                "-vf",
-                "thumbnail=30,scale=480:-2",
-                "-frames:v",
-                "1",
-                images[1],
+
+            def transcode():
+                source = root / "input"
+                if storage():
+                    storage().fget_object(BUCKET, v["object_key"], str(source))
+                else:
+                    source = BASE / v["object_key"]
+                progress = ff(
+                    "-protocol_whitelist",
+                    "file",
+                    "-i",
+                    source,
+                    "-progress",
+                    "pipe:1",
+                    "-map",
+                    "0:v:0",
+                    "-map",
+                    "0:a:0?",
+                    "-vf",
+                    "scale=min(1280\\,iw):min(1280\\,ih):force_original_aspect_ratio=decrease:force_divisible_by=2",
+                    "-c:v",
+                    "libx264",
+                    "-threads",
+                    "2",
+                    "-preset",
+                    "veryfast",
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    "-movflags",
+                    "+faststart",
+                    play,
+                    "-vf",
+                    "scale=480:-2",
+                    "-frames:v",
+                    "1",
+                    images[0],
+                    "-vf",
+                    "thumbnail=30,scale=480:-2",
+                    "-frames:v",
+                    "1",
+                    images[1],
+                )
+                duration = max(
+                    [1]
+                    + [
+                        round(int(x.split("=")[1]) / 1e6)
+                        for x in progress.splitlines()
+                        if x.startswith("out_time_us=")
+                        and x.partition("=")[2].isdigit()
+                    ]
+                )
+                for i, path in enumerate([play, *images]):
+                    put(prefix + path.name, path)
+                    urls[i] = "/api/v1/media/" + prefix + path.name
+                return [duration, prefix]
+
+            duration, stored = step(
+                vid, "transcode", [v["object_key"], "v1"], transcode
             )
-            duration = max(
-                [1]
-                + [
-                    round(int(x.split("=")[1]) / 1e6)
-                    for x in progress.splitlines()
-                    if x.startswith("out_time_us=") and x.partition("=")[2].isdigit()
-                ]
-            )
-            for i, path in enumerate([play, *images]):
-                put(prefix + path.name, path)
-                urls[i] = "/api/v1/media/" + prefix + path.name
+            if stored != prefix:
+                for i, path in enumerate([play, *images]):
+                    if storage():
+                        storage().fget_object(BUCKET, stored + path.name, str(path))
+                    else:
+                        shutil.copyfile(BASE / (stored + path.name), path)
+                    put(prefix + path.name, path)
+                    urls[i] = "/api/v1/media/" + prefix + path.name
             with write() as c:
                 c.execute(
                     text(
@@ -255,49 +272,17 @@ def process(vid, owner):
                     playlist = hls(play, prefix)
                 except Exception:
                     log.exception("HLS unavailable, publishing MP4 for %s", vid)
-            if cfg("ASR_URL"):
-                audio = root / "audio.mp3"
-                try:
-                    ff(
-                        "-i",
-                        play,
-                        "-vn",
-                        "-ac",
-                        "1",
-                        "-ar",
-                        "16000",
-                        "-b:a",
-                        "48k",
-                        "-fs",
-                        "24000000",
-                        audio,
-                    )
-                    if audio.stat().st_size < 24000000:
-                        with audio.open("rb") as f:
-                            result = ai.model(
-                                "ASR",
-                                data={
-                                    "response_format": "verbose_json",
-                                    "model": cfg("ASR_MODEL", "whisper-1"),
-                                    "timestamp_granularities[]": "segment",
-                                },
-                                files={"file": ("audio.mp3", f, "audio/mpeg")},
-                            )
-                        for s in result.get("segments", []):
-                            if (
-                                0 <= s["start"] < s["end"] <= duration + 1
-                                and s["text"].strip()
-                            ):
-                                parts.append(
-                                    {k: s[k] for k in ["start", "end", "text"]}
-                                )
-                        if parts:
-                            path = root / "transcript.json"
-                            path.write_text(json.dumps(parts), encoding="utf8")
-                            put(prefix + "transcript.json", path)
-                except (subprocess.SubprocessError, KeyError, ValueError, TypeError):
-                    log.info("no usable transcript for %s", vid)
-        title, summary, tags = ai.metadata(v, images)
+            parts = timeline.build(play, duration, ff, FFMPEG, vid)
+            if parts:
+                path = root / "transcript.json"
+                path.write_text(json.dumps(parts), encoding="utf8")
+                put(prefix + "transcript.json", path)
+        title, summary, tags = step(
+            vid,
+            "metadata",
+            [v["object_key"], cfg("VISION_MODEL")],
+            lambda: ai.metadata(v, images),
+        )
         content = " ".join([title, v["description"] or "", summary, *tags])
         rejected = any(
             w in content.lower()
@@ -325,6 +310,7 @@ def process(vid, owner):
                 ),
             ).rowcount
             if changed and not rejected:
+                outbox.enqueue(c, vid)
                 feed.index_terms(
                     c,
                     vid,
@@ -332,11 +318,7 @@ def process(vid, owner):
                     v["created_at"],
                 )
         if changed and not rejected:
-            try:
-                feed.candidates.cache_clear()
-                ai.index(vid, content, parts)
-            except Exception:
-                log.exception("indexing failed for %s", vid)
+            feed.candidates.cache_clear()
 
 
 LEASE = max(6, int(cfg("LEASE_SECONDS", "45")))
@@ -404,7 +386,9 @@ def run_one(vid, delivered=False):
     heartbeat.start()
     state = "done"
     try:
-        process(vid, owner)
+        link = first("SELECT parent FROM job_traces WHERE video_id=:v", v=vid)
+        with telemetry.span("video.process", link["parent"] if link else None):
+            process(vid, owner)
     except Exception:
         log.exception("pipeline failed %s", vid)
         state = "failed" if attempts >= 4 else "queued"
@@ -515,4 +499,7 @@ def broker(stop, consumer=False):
 
 if __name__ == "__main__":
     init()
+    from prometheus_client import start_http_server
+
+    start_http_server(int(cfg("WORKER_METRICS_PORT", "9091")))
     broker(threading.Event(), True)

@@ -1,0 +1,19 @@
+{
+  "documents":{
+    "a:0":{"video_id":"a","source":"asr","text":"Redis 使用互斥锁防止缓存击穿。"},
+    "a:1":{"video_id":"a","source":"ocr","text":"EXPIRE user 3600"},
+    "b:0":{"video_id":"b","source":"asr","text":"缓存击穿还可以用逻辑过期解决。"},
+    "c:0":{"video_id":"c","source":"asr","text":"RabbitMQ 消费失败后进入重试队列。"},
+    "d:0":{"video_id":"d","source":"asr","text":"数据库索引可以加速查询。"},
+    "e:0":{"video_id":"e","source":"asr","text":"Redis 支持有序集合。"},
+    "f:0":{"video_id":"f","source":"asr","text":"消息队列用于削峰。"}
+  },
+  "cases":[
+    {"question":"缓存击穿","relevant":["a:0","b:0"],"scores":{"a:0":0.93,"b:0":0.86,"e:0":0.42}},
+    {"question":"EXPIRE 3600","relevant":["a:1"],"scores":{"a:1":0.91}},
+    {"question":"如何提高检索速度","relevant":["d:0"],"scores":{"d:0":0.89}},
+    {"question":"RabbitMQ 消费失败怎么办","relevant":["c:0"],"scores":{"c:0":0.92,"f:0":0.48}},
+    {"question":"互斥锁","relevant":["a:0"],"scores":{"a:0":0.83,"b:0":0.54}},
+    {"question":"月球引力","relevant":[],"scores":{"f:0":0.13}}
+  ]
+}

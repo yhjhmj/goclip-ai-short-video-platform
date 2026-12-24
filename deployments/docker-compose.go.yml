@@ -2,7 +2,7 @@ services:
   api:
     build:
       context: ..
-      dockerfile: Dockerfile.go
+      dockerfile: go.Dockerfile
     environment:
       GOCLIP_QDRANT_URL: "${GOCLIP_QDRANT_URL:-http://qdrant:6333}"
       GOCLIP_EMBED_URL: "${GOCLIP_EMBED_URL:-}"
@@ -37,7 +37,7 @@ services:
     restart: on-failure
     build:
       context: ..
-      dockerfile: Dockerfile.go
+      dockerfile: go.Dockerfile
     command: ["/app/worker"]
     environment:
       GOCLIP_QDRANT_URL: "${GOCLIP_QDRANT_URL:-http://qdrant:6333}"
@@ -72,7 +72,7 @@ services:
   migrate:
     build:
       context: ..
-      dockerfile: Dockerfile.go
+      dockerfile: go.Dockerfile
     command: ["/app/migrate"]
     environment:
       GOCLIP_MYSQL_DSN: "root:goclip@tcp(mysql:3306)/goclip?parseTime=true&charset=utf8mb4&loc=Local"

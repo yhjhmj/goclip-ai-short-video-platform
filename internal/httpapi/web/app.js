@@ -273,18 +273,18 @@ document.querySelector("#qaForm").addEventListener("submit", async event => {
   const answer = document.querySelector("#qaAnswer");
   const sources = document.querySelector("#qaSources");
   sources.replaceChildren();
-  answer.textContent = "正在检索字幕…";
+  answer.textContent = "正在检索语音和画面…";
   form.querySelector("button").disabled = true;
   try {
     const result = await api(`/api/v1/videos/${encodeURIComponent(id)}/ask`, {
       method: "POST", body: JSON.stringify({question: form.elements.question.value})
     });
     if (state.selected?.id !== id) return;
-    answer.textContent = result.answer;
-    for (const part of result.sources) {
+    answer.textContent = verificationLabel(result.verification) + result.answer;
+    for (const [index,part] of result.sources.entries()) {
       const jump = document.createElement("button");
       const seconds = Math.floor(part.start);
-      jump.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} · ${part.text}`;
+      jump.textContent = `[${index+1}] ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")} · ${evidenceLabel(part)} · ${quotes(result,index)}`;
       jump.onclick = () => {
         const player = document.querySelector("#qaPlayer");
         player.currentTime = part.start;
@@ -435,29 +435,114 @@ $('shelves').onclick=async e=>{
   try{await refreshFeed();}catch(err){toast(err.message);}finally{state.switching=false;}
 };
 $('more').onclick=()=>refreshFeed(true).catch(err=>toast(err.message));
-$('openGuide').onclick=()=>state.user?$('guide').showModal():openAccount();
-const questions=[];
+let chatId='',busy=false;
+function resetGuide(){
+  chatId='';$('chats').value='';$('removeChat').hidden=true;
+  $('guideAnswer').textContent='';$('evidence').replaceChildren();$('turns').replaceChildren();
+}
+async function loadDashboard(){
+  const data=await api('/api/v1/knowledge');
+  const scope=$('guideScope'),last=scope.value;
+  while(scope.length>5)scope.remove(5);
+  for(const item of data.sets)scope.add(new Option('集合 · '+item.title,item.id));
+  scope.value=last;
+  $('chats').replaceChildren(new Option('新对话',''));
+  for(const item of data.sessions)$('chats').add(new Option(item.title,item.id));
+  $('chats').value=chatId;
+}
+async function members(){
+  const id=$('guideScope').value;
+  $('setTools').hidden=!id.startsWith('set_');$('setMembers').replaceChildren();
+  if($('setTools').hidden)return;
+  const data=await api('/api/v1/knowledge/'+id);
+  if($('guideScope').value!==id)return;
+  for(const v of data.items){
+    const b=document.createElement('button');b.textContent='移除 · '+v.title;
+    b.onclick=()=>updateSet(v.id,true).catch(e=>toast(e.message));$('setMembers').append(b);
+  }
+}
+async function updateSet(vid,remove){
+  if(!vid)return toast('请先选择视频');
+  await api(`/api/v1/knowledge/${$('guideScope').value}/${encodeURIComponent(vid)}`,{method:'PUT',body:JSON.stringify({remove})});
+  resetGuide();await members();
+}
+$('addCurrent').onclick=()=>updateSet(state.selected?.id,false).catch(e=>toast(e.message));
+$('createSet').onclick=async()=>{
+  const title=prompt('集合名称')?.trim();if(!title)return;
+  try{const data=await api('/api/v1/knowledge',{method:'POST',body:JSON.stringify({title})});
+    await loadDashboard();$('guideScope').value=data.id;resetGuide();await members();
+  }catch(e){toast(e.message);}
+};
+$('openGuide').onclick=async()=>{
+  if(!state.user)return openAccount();$('guide').showModal();
+  try{await loadDashboard();await members();}catch(e){toast(e.message);}
+};
+$('newChat').onclick=resetGuide;
+$('removeChat').onclick=async()=>{
+  if(!chatId||!confirm('删除这段对话记录？'))return;
+  try{await api('/api/v1/conversations/'+chatId,{method:'DELETE'});resetGuide();await loadDashboard();}catch(e){toast(e.message);}
+};
+function addTurn(question,answer,refs=[]){
+  const entry=document.createElement('p');entry.textContent=question+'\n'+answer;
+  $('turns').append(entry);
+  refs.forEach((s,i)=>appendSource($('turns'),s,`[${i+1}] ${s.title} · ${Math.floor(s.start)} 秒`));
+  $('turns').scrollTop=$('turns').scrollHeight;
+}
+$('chats').onchange=async()=>{
+  const id=$('chats').value;resetGuide();if(!id)return;
+  chatId=id;$('chats').value=id;
+  try{const data=await api('/api/v1/conversations/'+id);if(chatId!==id)return;
+    $('guideScope').value=data.scope;$('removeChat').hidden=false;
+    for(const t of data.turns)addTurn(t.question,t.answer,t.refs);
+    await members();
+  }catch(e){resetGuide();toast(e.message);}
+};
+function appendSource(container,s,label){
+  const jump=document.createElement('button');jump.textContent=label;
+  jump.onclick=async()=>{try{const v=await api('/api/v1/videos/'+encodeURIComponent(s.video_id));$('guide').close();inspect(v);
+    const seek=()=>{if(state.selected?.id===v.id){player.currentTime=s.start;player.play().catch(()=>{});}};
+    if(player.readyState)seek();else player.addEventListener('loadedmetadata',seek,{once:true});
+  }catch(err){toast(err.message);}};container.append(jump);
+}
+function verificationLabel(status) {
+  return ({verified:'已核对原文 · ',partial:'部分有据 · '})[status] || '';
+}
+function quotes(result,index) {
+  const excerpts=(result.claims||[]).filter(c=>c.citation===index+1).map(c=>c.quote);
+  return excerpts.length ? [...new Set(excerpts)].join(' … ') : result.sources[index].text;
+}
+function evidenceLabel(part) {
+  if(part.approximate)return '语音 · 约略时间';
+  return part.source?.includes('+') ? '语音与画面' : part.source==='ocr' ? '画面文字' : '语音';
+}
+$('guideScope').onchange=()=>{resetGuide();members().catch(e=>toast(e.message));};
 $('guideForm').onsubmit=async e=>{
   e.preventDefault();const form=e.target,button=form.querySelector('button'),answer=$('guideAnswer');
-  const text=form.elements.question.value;button.disabled=true;answer.textContent='正在查找字幕…';$('evidence').replaceChildren();
+  if(busy)return;busy=true;
+  const controls=$('guide').querySelectorAll('select,button:not(.close)');controls.forEach(b=>b.disabled=true);
+  const text=form.elements.question.value;button.disabled=true;answer.textContent='正在查找视频片段…';$('evidence').replaceChildren();
   try{
-    const response=await fetch('/api/v1/assistant/stream',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${state.token}`},body:JSON.stringify({text,history:questions.slice(-3)})});
+    const response=await fetch('/api/v1/assistant/stream',{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${state.token}`},body:JSON.stringify({text,session_id:chatId||undefined,mode:$('guideMode').value,scope:$('guideScope').value})});
     if(!response.ok)throw new Error((await response.json()).error||'暂时无法提问');
     const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();let buffer='';answer.textContent='';
     while(true){
       const {done,value}=await reader.read();if(done)break;
       buffer+=value;const events=buffer.split('\n\n');buffer=events.pop();
       for(const raw of events){
-        const {sources,delta}=JSON.parse(raw.slice(6));if(delta)answer.textContent+=delta;
+        const result=JSON.parse(raw.slice(6));
+        const {sources,delta,stage,round}=result;
+        if(stage==='plan')answer.textContent='正在规划检索…';
+        if(stage==='execute')answer.textContent=round===1?'正在查找相关片段…':'正在补充缺失证据…';
+        if(stage==='critic')answer.textContent='正在核对结论与原文…';
+        if(sources){chatId=result.session_id;$('removeChat').hidden=false;answer.textContent=verificationLabel(result.verification);}
+        if(delta)answer.textContent+=delta;
         for(const [index,s] of (sources||[]).entries()){
-          const jump=document.createElement('button');jump.textContent=`[${index+1}] ${s.title} · ${Math.floor(s.start/60)}:${String(Math.floor(s.start%60)).padStart(2,'0')}　${s.text}`;
-          jump.onclick=async()=>{try{const v=await api('/api/v1/videos/'+encodeURIComponent(s.video_id));$('guide').close();inspect(v);
-            const seek=()=>{if(state.selected.id===v.id){player.currentTime=s.start;player.play().catch(()=>{});}};
-            if(player.readyState)seek();else player.addEventListener('loadedmetadata',seek,{once:true});
-          }catch(err){toast(err.message);}};$('evidence').append(jump);
+          appendSource($('evidence'),s,`[${index+1}] ${s.title} · ${evidenceLabel(s)} · ${Math.floor(s.start/60)}:${String(Math.floor(s.start%60)).padStart(2,'0')}　${quotes(result,index)}`);
         }
       }
     }
-    questions.push(text);form.reset();
-  }catch(err){answer.textContent=err.message;}finally{button.disabled=false;}
+    form.reset();await loadDashboard();
+    const previous=await api('/api/v1/conversations/'+chatId);$('turns').replaceChildren();
+    for(const t of previous.turns.slice(0,-1))addTurn(t.question,t.answer,t.refs);
+  }catch(err){answer.textContent=err.message;}finally{busy=false;controls.forEach(b=>b.disabled=false);}
 };

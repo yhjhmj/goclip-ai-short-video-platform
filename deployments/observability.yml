@@ -1,0 +1,25 @@
+services:
+  api:
+    environment:
+      OTEL_SERVICE_NAME: goclip-api
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+  worker:
+    environment:
+      OTEL_SERVICE_NAME: goclip-worker
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports: ["127.0.0.1:16686:16686"]
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    volumes: ["./prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    image: grafana/grafana:11.6.0
+    volumes:
+      - ./datasources.yml:/etc/grafana/provisioning/datasources/goclip.yaml:ro
+      - ./dashboards.yml:/etc/grafana/provisioning/dashboards/goclip.yaml:ro
+      - ./goclip-dashboard.json:/var/lib/grafana/dashboards/goclip.json:ro
+    ports: ["127.0.0.1:3000:3000"]

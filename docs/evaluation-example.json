@@ -1,0 +1,378 @@
+{
+  "mode": "offline, fixture similarity scores",
+  "cases": 6,
+  "results": {
+    "bm25": {
+      "metrics": {
+        "recall5": 0.6,
+        "precision5": 0.16,
+        "mrr": 0.6,
+        "ndcg10": 0.6,
+        "empty_correct": 1,
+        "rank_p95_ms": 3.5325
+      },
+      "samples": [
+        {
+          "question": "缓存击穿",
+          "top": [
+            "a:0",
+            "b:0"
+          ],
+          "rank_ms": 3.5325000062584877,
+          "recall5": 1.0,
+          "precision5": 0.4,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "EXPIRE 3600",
+          "top": [],
+          "rank_ms": 0.1154000055976212,
+          "recall5": 0.0,
+          "precision5": 0.0,
+          "mrr": 0,
+          "ndcg10": 0.0
+        },
+        {
+          "question": "如何提高检索速度",
+          "top": [],
+          "rank_ms": 0.09519996820017695,
+          "recall5": 0.0,
+          "precision5": 0.0,
+          "mrr": 0,
+          "ndcg10": 0.0
+        },
+        {
+          "question": "RabbitMQ 消费失败怎么办",
+          "top": [
+            "c:0"
+          ],
+          "rank_ms": 0.10090001160278916,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "互斥锁",
+          "top": [
+            "a:0"
+          ],
+          "rank_ms": 0.09210000280290842,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "月球引力",
+          "top": [],
+          "rank_ms": 0.08420000085607171,
+          "empty_correct": 1
+        }
+      ]
+    },
+    "vector": {
+      "metrics": {
+        "recall5": 0.8,
+        "precision5": 0.2,
+        "mrr": 0.8,
+        "ndcg10": 0.8,
+        "empty_correct": 1,
+        "rank_p95_ms": 0.0064
+      },
+      "samples": [
+        {
+          "question": "缓存击穿",
+          "top": [
+            "a:0",
+            "b:0",
+            "e:0"
+          ],
+          "rank_ms": 0.006400048732757568,
+          "recall5": 1.0,
+          "precision5": 0.4,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "EXPIRE 3600",
+          "top": [],
+          "rank_ms": 0.003600027412176132,
+          "recall5": 0.0,
+          "precision5": 0.0,
+          "mrr": 0,
+          "ndcg10": 0.0
+        },
+        {
+          "question": "如何提高检索速度",
+          "top": [
+            "d:0"
+          ],
+          "rank_ms": 0.003200024366378784,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "RabbitMQ 消费失败怎么办",
+          "top": [
+            "c:0",
+            "f:0"
+          ],
+          "rank_ms": 0.0030999653972685337,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "互斥锁",
+          "top": [
+            "a:0",
+            "b:0"
+          ],
+          "rank_ms": 0.002900022082030773,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "月球引力",
+          "top": [],
+          "rank_ms": 0.0023999600671231747,
+          "empty_correct": 1
+        }
+      ]
+    },
+    "rrf": {
+      "metrics": {
+        "recall5": 0.8,
+        "precision5": 0.2,
+        "mrr": 0.8,
+        "ndcg10": 0.8,
+        "empty_correct": 1,
+        "rank_p95_ms": 0.1643
+      },
+      "samples": [
+        {
+          "question": "缓存击穿",
+          "top": [
+            "a:0",
+            "b:0",
+            "e:0"
+          ],
+          "rank_ms": 0.14230003580451012,
+          "recall5": 1.0,
+          "precision5": 0.4,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "EXPIRE 3600",
+          "top": [],
+          "rank_ms": 0.10459998156875372,
+          "recall5": 0.0,
+          "precision5": 0.0,
+          "mrr": 0,
+          "ndcg10": 0.0
+        },
+        {
+          "question": "如何提高检索速度",
+          "top": [
+            "d:0"
+          ],
+          "rank_ms": 0.09919999865815043,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "RabbitMQ 消费失败怎么办",
+          "top": [
+            "c:0",
+            "f:0"
+          ],
+          "rank_ms": 0.10489998385310173,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "互斥锁",
+          "top": [
+            "a:0",
+            "b:0"
+          ],
+          "rank_ms": 0.16430002870038152,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "月球引力",
+          "top": [],
+          "rank_ms": 0.12699997751042247,
+          "empty_correct": 1
+        }
+      ]
+    },
+    "rerank": {
+      "metrics": {
+        "recall5": 0.8,
+        "precision5": 0.2,
+        "mrr": 0.8,
+        "ndcg10": 0.8,
+        "empty_correct": 1,
+        "rank_p95_ms": 0.1682
+      },
+      "samples": [
+        {
+          "question": "缓存击穿",
+          "top": [
+            "a:0",
+            "b:0",
+            "e:0"
+          ],
+          "rank_ms": 0.16820000018924475,
+          "recall5": 1.0,
+          "precision5": 0.4,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "EXPIRE 3600",
+          "top": [],
+          "rank_ms": 0.10910001583397388,
+          "recall5": 0.0,
+          "precision5": 0.0,
+          "mrr": 0,
+          "ndcg10": 0.0
+        },
+        {
+          "question": "如何提高检索速度",
+          "top": [
+            "d:0"
+          ],
+          "rank_ms": 0.11070002801716328,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "RabbitMQ 消费失败怎么办",
+          "top": [
+            "c:0",
+            "f:0"
+          ],
+          "rank_ms": 0.12900005094707012,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "互斥锁",
+          "top": [
+            "a:0",
+            "b:0"
+          ],
+          "rank_ms": 0.12560002505779266,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "月球引力",
+          "top": [],
+          "rank_ms": 0.09250000584870577,
+          "empty_correct": 1
+        }
+      ]
+    },
+    "rerank+ocr": {
+      "metrics": {
+        "recall5": 1.0,
+        "precision5": 0.24,
+        "mrr": 1.0,
+        "ndcg10": 1.0,
+        "empty_correct": 1,
+        "rank_p95_ms": 0.1505
+      },
+      "samples": [
+        {
+          "question": "缓存击穿",
+          "top": [
+            "a:0",
+            "b:0",
+            "e:0"
+          ],
+          "rank_ms": 0.15049998182803392,
+          "recall5": 1.0,
+          "precision5": 0.4,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "EXPIRE 3600",
+          "top": [
+            "a:1"
+          ],
+          "rank_ms": 0.11449999874457717,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "如何提高检索速度",
+          "top": [
+            "d:0"
+          ],
+          "rank_ms": 0.11139997513964772,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "RabbitMQ 消费失败怎么办",
+          "top": [
+            "c:0",
+            "f:0"
+          ],
+          "rank_ms": 0.1382000045850873,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "互斥锁",
+          "top": [
+            "a:0",
+            "b:0"
+          ],
+          "rank_ms": 0.12149999383836985,
+          "recall5": 1.0,
+          "precision5": 0.2,
+          "mrr": 1.0,
+          "ndcg10": 1.0
+        },
+        {
+          "question": "月球引力",
+          "top": [],
+          "rank_ms": 0.09759998647496104,
+          "empty_correct": 1
+        }
+      ]
+    }
+  }
+}

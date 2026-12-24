@@ -28,16 +28,20 @@ def remember(vid, delta):
 
 
 def index_terms(c, vid, content, created):
-    values = sorted(t for t in ai.terms(content) if len(t) <= 64)[:512]
+    values = sorted(t for t in ai.terms(content) if len(t) <= 64)
     if values:
         verb = "INSERT OR IGNORE" if sqlite else "INSERT IGNORE"
-        c.execute(
-            text(
-                verb
-                + " INTO video_terms(term,video_id,created_at) VALUES(:term,:id,:created)"
-            ),
-            [dict(term=t, id=vid, created=created) for t in values],
-        )
+        for offset in range(0, len(values), 500):
+            c.execute(
+                text(
+                    verb
+                    + " INTO video_terms(term,video_id,created_at) VALUES(:term,:id,:created)"
+                ),
+                [
+                    dict(term=t, id=vid, created=created)
+                    for t in values[offset : offset + 500]
+                ],
+            )
 
 
 def backfill():
@@ -61,16 +65,19 @@ def backfill():
 
 
 def lookup(terms):
-    ids = set()
-    for term in sorted(terms)[:6]:
-        ids.update(
-            x["video_id"]
-            for x in rows(
-                "SELECT video_id FROM video_terms WHERE term=:t ORDER BY created_at DESC,video_id DESC LIMIT 60",
-                t=term,
-            )
+    if not terms:
+        return []
+    query = text("""SELECT video_id, COUNT(*) hits FROM video_terms
+        WHERE term IN :terms GROUP BY video_id
+        ORDER BY hits DESC, MAX(created_at) DESC, video_id LIMIT 60""").bindparams(
+        bindparam("terms", expanding=True)
+    )
+    with engine.connect() as c:
+        return list(
+            c.execute(
+                query, {"terms": sorted(terms, key=lambda t: (-len(t), t))[:64]}
+            ).scalars()
         )
-    return ids
 
 
 _stripes = [threading.Lock() for _ in range(32)]

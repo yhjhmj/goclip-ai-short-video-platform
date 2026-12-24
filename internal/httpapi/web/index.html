@@ -5,7 +5,14 @@
 <form id="searchForm"><input type="search" maxlength="300" id="searchText" aria-label="搜索视频" placeholder="搜索视频、话题或字幕"><button aria-label="搜索"><svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button></form>
 <button class="primary upload">＋ 发布视频</button><button id="currentUser">登录</button></nav></header>
 <div id="shelves" aria-label="浏览视频"><button data-page="feed" aria-pressed="true">推荐</button><button data-page="discover">发现</button><button data-page="following">关注</button><button data-page="mine">我的发布</button><button data-page="like">喜欢</button><button data-page="favorite">收藏</button><button data-page="history">观看历史</button><button id="openGuide">✦ 问视频</button></div>
-<dialog id="guide"><button class="close" aria-label="关闭">×</button><h2>跨视频问答</h2><p>从多条视频中查找字幕，点击出处回到对应画面。</p><form id="guideForm"><input name="question" required maxlength="500" placeholder="例如：视频里提到哪些拍摄技巧？" aria-label="跨视频问题"><button class="primary">提问</button></form><p id="guideAnswer" aria-live="polite"></p><div id="evidence"></div></dialog>
+<dialog id="guide"><button class="close" aria-label="关闭">×</button><h2>跨视频问答</h2><p>查找语音和画面文字，点击出处回看。复杂问题可自动进入深度分析。</p><div class="guideOptions">
+<select id="guideMode" aria-label="回答方式"><option value="auto">自动选择</option><option value="quick">快速问答</option><option value="analysis">深度分析</option></select>
+<select id="guideScope" aria-label="检索范围"><option value="all">全部视频</option><option value="watched">最近看过的 60 条</option><option value="favorite">我的收藏</option><option value="like">我的点赞</option><option value="mine">我的发布</option></select>
+<button type="button" id="createSet">新建集合</button></div>
+<div id="setTools" hidden><button id="addCurrent">加入当前视频</button><div id="setMembers"></div></div>
+<div class="guideOptions"><select id="chats" aria-label="历史对话"><option value="">新对话</option></select><button id="newChat">新对话</button><button id="removeChat" hidden>删除对话</button></div>
+<div id="turns">
+</div><form id="guideForm"><input name="question" required maxlength="500" placeholder="例如：视频里提到哪些拍摄技巧？" aria-label="跨视频问题"><button class="primary">提问</button></form><p id="guideAnswer" aria-live="polite"></p><div id="evidence"></div></dialog>
 <main><section class="screen"><div id="art">
 <svg aria-hidden="true" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid slice" width="100%" height="100%">
 <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#85c7fb"/><stop offset="1" stop-color="#ffeec4"/></linearGradient><linearGradient id="sea" x2="0" y2="1"><stop stop-color="#3db3cc"/><stop offset="1" stop-color="#0552ae"/></linearGradient><filter id="grain"><feTurbulence baseFrequency=".6" numOctaves="3" stitchTiles="stitch"/></filter></defs>
@@ -23,7 +30,7 @@
 <div id="qaPanel" hidden><video id="qaPlayer" controls playsinline preload="metadata"></video><div id="controls"><button id="focusMode">专注观看</button><button id="nextVideo">下一条 →</button></div></div>
 <div id="details" hidden><div class="line"><h1 id="selectedVideo"></h1><a id="sourceVideoLink" target="_blank" rel="noreferrer">原片 ↗</a></div><div id="tagList"></div><p id="summary"></p>
 <div class="line"><div id="actions"><button data-action="like">♡ 点赞</button> <button data-action="favorite">☆ 收藏</button></div><span id="riskLevel"></span></div>
-<button id="follow" hidden>关注作者</button><section id="ask"><h2>视频问答</h2><form id="qaForm"><input name="question" aria-label="视频问题" required maxlength="500" placeholder="问问这段视频，或查找一句字幕"><button class="primary">提问</button></form><p id="qaAnswer" aria-live="polite"></p><div id="qaSources"></div></section><section id="discussion"><h2>最新讨论</h2><form id="reply"><input name="text" maxlength="500" required placeholder="写下你的评论"><button class="primary">发表</button></form><div id="comments"></div></section></div>
+<button id="follow" hidden>关注作者</button><section id="ask"><h2>视频问答</h2><form id="qaForm"><input name="question" aria-label="视频问题" required maxlength="500" placeholder="问问这段视频，或查找画面文字"><button class="primary">提问</button></form><p id="qaAnswer" aria-live="polite"></p><div id="qaSources"></div></section><section id="discussion"><h2>最新讨论</h2><form id="reply"><input name="text" maxlength="500" required placeholder="写下你的评论"><button class="primary">发表</button></form><div id="comments"></div></section></div>
 </section>
 <aside><details id="studio"><summary>创作中心</summary><p id="totals"></p><form id="assistant"><input name="text" required maxlength="500" placeholder="今天想看什么？"><button>推荐</button></form><p id="advice"></p></details><div class="line"><h2><span id="feedTitle">为你推荐</span> <small id="feedCount">0</small></h2><button id="refreshFeedBtn">↻ 刷新</button></div><div id="feedList" aria-live="polite">正在加载…</div><button id="more" hidden>加载更多</button></aside></main>
 <footer><span class="dot"></span><span id="serverStatus">连接中</span></footer>

@@ -6,6 +6,7 @@ services:
       context: ..
       dockerfile: Dockerfile
     environment:
+      SILICONFLOW_API_KEY: "${SILICONFLOW_API_KEY:-}"
       GOCLIP_AI_RPM: "${GOCLIP_AI_RPM:-120}"
       GOCLIP_AI_CONCURRENCY: "${GOCLIP_AI_CONCURRENCY:-4}"
       GOCLIP_QA_USD_PER_MILLION: "${GOCLIP_QA_USD_PER_MILLION:-0}"
@@ -45,6 +46,7 @@ services:
       dockerfile: Dockerfile
     command: ["python", "-m", "goclip.worker"]
     environment:
+      SILICONFLOW_API_KEY: "${SILICONFLOW_API_KEY:-}"
       GOCLIP_AI_RPM: "${GOCLIP_AI_RPM:-120}"
       GOCLIP_AI_CONCURRENCY: "${GOCLIP_AI_CONCURRENCY:-4}"
       GOCLIP_QA_USD_PER_MILLION: "${GOCLIP_QA_USD_PER_MILLION:-0}"
@@ -54,6 +56,8 @@ services:
       GOCLIP_EMBED_MODEL: "${GOCLIP_EMBED_MODEL:-}"
       GOCLIP_QDRANT_KEY: "${GOCLIP_QDRANT_KEY:-}"
       GOCLIP_HLS: "${GOCLIP_HLS:-1}"
+      GOCLIP_OCR: "${GOCLIP_OCR:-1}"
+      GOCLIP_OCR_FRAMES: "${GOCLIP_OCR_FRAMES:-20}"
       GOCLIP_ASR_URL: "${GOCLIP_ASR_URL:-}"
       GOCLIP_ASR_MODEL: "${GOCLIP_ASR_MODEL:-}"
       GOCLIP_ASR_KEY: "${GOCLIP_ASR_KEY:-}"

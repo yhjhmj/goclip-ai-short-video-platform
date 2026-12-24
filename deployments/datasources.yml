@@ -1,0 +1,13 @@
+apiVersion: 1
+datasources:
+  - name: GoClip
+    type: prometheus
+    uid: goclip
+    url: http://prometheus:9090
+    access: proxy
+    isDefault: true
+  - name: Traces
+    type: jaeger
+    uid: traces
+    url: http://jaeger:16686
+    access: proxy

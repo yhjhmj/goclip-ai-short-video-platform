@@ -21,10 +21,11 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.staticfiles import StaticFiles
+from prometheus_client import generate_latest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from . import ai, chunks, feed, hot, library, worker
+from . import agent, ai, chunks, feed, hot, library, outbox, telemetry, worker
 from .db import (
     DATA,
     ROOT,
@@ -54,11 +55,20 @@ async def lifespan(app):
         daemon=True,
     )
     t.start()
+    indexer = threading.Thread(
+        target=outbox.loop, args=(stop, worker.transcript), daemon=True
+    )
+    indexer.start()
     try:
         yield
     finally:
         stop.set()
         t.join(2)
+        indexer.join(3)
+        if cfg("QDRANT_URL") == "local" and not indexer.is_alive():
+            from .local_vectors import close
+
+            close()
 
 
 app = FastAPI(title="GoClip", lifespan=lifespan)
@@ -84,6 +94,9 @@ async def observe(req, call):
         metrics["request_seconds_sum"] += time.monotonic() - start
 
 
+app.add_middleware(telemetry.Requests)
+
+
 @app.exception_handler(HTTPException)
 async def failure(req, e):
     return JSONResponse(
@@ -92,9 +105,19 @@ async def failure(req, e):
 
 
 @app.get("/metrics")
-async def stats():
+def stats():
+    jobs = rows(
+        "SELECT state,COUNT(*) AS n FROM vector_outbox WHERE model=:m GROUP BY state",
+        m=outbox.model(),
+    )
+    backlog = "".join(
+        'goclip_index_jobs{state="' + r["state"] + '"} ' + str(r["n"]) + "\n"
+        for r in jobs
+    )
     return PlainTextResponse(
-        "".join(
+        generate_latest().decode()
+        + backlog
+        + "".join(
             f"goclip_{k} {v}\n"
             for k, v in {
                 **metrics,
@@ -233,6 +256,10 @@ def insert_video(c, vid, author, title, description, key, url):
             key=key,
             url=url,
         ),
+    )
+    c.execute(
+        text("INSERT INTO job_traces(video_id,parent) VALUES(:v,:p)"),
+        {"v": vid, "p": telemetry.parent()},
     )
     c.execute(
         text("INSERT INTO python_jobs(video_id,state) VALUES(:id,'queued')"),
@@ -463,33 +490,11 @@ def assistant(body: dict, user=Depends(require)):
 @app.post("/api/v1/videos/{vid}/ask")
 def ask(vid: str, body: dict, user=Depends(require)):
     question = field(body, "question")
-    if detail(vid)["status"] != "PUBLISHED" or not (parts := worker.transcript(vid)):
-        raise HTTPException(404, "此视频暂无可用字幕")
-    hits = ai.nearest(question, video=vid, metadata=False)
-    terms = ai.terms(question)
-    scores = {
-        i: len(terms & ai.terms(s["text"]))
-        + 2 * (question.lower() in s["text"].lower())
-        for i, s in enumerate(parts)
-    }
-    for hit in hits:
-        p = hit["payload"]
-        idx = p["part"]
-        if p["video"] == vid and idx in scores:
-            scores[idx] += 10 * hit["score"]
-    sources = [
-        parts[i] for i in sorted(scores, key=scores.get, reverse=True) if scores[i] > 0
-    ][:4]
-    return {
-        "sources": sources,
-        "answer": ai.chat(
-            "只根据字幕回答，资料不足请说明。",
-            [question, sources],
-            "找到以下相关字幕：",
-        )
-        if sources
-        else "没有找到匹配字幕，请换个关键词。",
-    }
+    if detail(vid)["status"] != "PUBLISHED":
+        raise HTTPException(404, "Video unavailable")
+    events = list(agent.run(user, question, quick=True, vid=vid))
+    info = next(item for item in events if "sources" in item)
+    return {**info, "answer": "".join(item.get("delta", "") for item in events)}
 
 
 library.install(app, require, field)
