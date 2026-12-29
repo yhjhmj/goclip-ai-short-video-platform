@@ -1,0 +1,19 @@
+groups:
+  - name: goclip
+    rules:
+      - alert: GoClipUnavailable
+        expr: up{job="goclip"} == 0
+        for: 1m
+        annotations: {summary: "GoClip scrape failed: {{ $labels.instance }}"}
+      - alert: VideoBacklog
+        expr: goclip_video_jobs{state="queued"} > 50
+        for: 5m
+        annotations: {summary: "Check broker and worker throughput"}
+      - alert: PipelineFailures
+        expr: goclip_video_jobs{state="failed"} > 0 or goclip_index_jobs{state="failed"} > 0
+        for: 5m
+        annotations: {summary: "Video or index jobs require attention"}
+      - alert: SlowEvidence
+        expr: histogram_quantile(0.95, sum by (le) (rate(goclip_stage_seconds_bucket{stage="rag.first_evidence"}[5m]))) > 2
+        for: 5m
+        annotations: {summary: "First evidence P95 exceeds two seconds"}

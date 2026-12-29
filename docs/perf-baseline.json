@@ -1,0 +1,258 @@
+[
+  {
+    "clients": 50,
+    "window": 15,
+    "elapsed": 15.69,
+    "requests": 736,
+    "qps": 46.91,
+    "errors": {},
+    "error_rate": 0.0,
+    "ms": {
+      "search": {
+        "n": 170,
+        "p50": 594.0,
+        "p95": 2812.0,
+        "p99": 6750.0
+      },
+      "feed": {
+        "n": 354,
+        "p50": 640.0,
+        "p95": 2781.0,
+        "p99": 4641.0
+      },
+      "like": {
+        "n": 146,
+        "p50": 672.0,
+        "p95": 2406.0,
+        "p99": 4422.0
+      },
+      "comment": {
+        "n": 59,
+        "p50": 906.0,
+        "p95": 3407.0,
+        "p99": 4172.0
+      },
+      "upload": {
+        "n": 7,
+        "p50": 1703.0,
+        "p95": 2563.0,
+        "p99": 2563.0
+      }
+    },
+    "samples": [
+      {
+        "done": 15,
+        "queued": 1,
+        "Innodb_row_lock_current_waits": 0,
+        "Innodb_row_lock_time": 135,
+        "Innodb_row_lock_time_avg": 7,
+        "Innodb_row_lock_time_max": 21,
+        "Innodb_row_lock_waits": 17,
+        "goclip_active": 47.0,
+        "goclip_acquisitions": 59.0,
+        "goclip_slow_acquires": 8.0,
+        "goclip_pool_busy": 2.0,
+        "elapsed": 1.41,
+        "host_cpu": 17.3,
+        "host_ram": 94.0
+      },
+      {
+        "done": 16,
+        "Innodb_row_lock_current_waits": 0,
+        "Innodb_row_lock_time": 147,
+        "Innodb_row_lock_time_avg": 7,
+        "Innodb_row_lock_time_max": 21,
+        "Innodb_row_lock_waits": 19,
+        "goclip_active": 4.0,
+        "goclip_acquisitions": 325.0,
+        "goclip_slow_acquires": 10.0,
+        "goclip_pool_busy": 0.0,
+        "elapsed": 4.47,
+        "host_cpu": 27.9,
+        "host_ram": 95.0
+      },
+      {
+        "done": 17,
+        "Innodb_row_lock_current_waits": 0,
+        "Innodb_row_lock_time": 157,
+        "Innodb_row_lock_time_avg": 7,
+        "Innodb_row_lock_time_max": 21,
+        "Innodb_row_lock_waits": 20,
+        "goclip_active": 3.0,
+        "goclip_acquisitions": 590.0,
+        "goclip_slow_acquires": 10.0,
+        "goclip_pool_busy": 0.0,
+        "elapsed": 7.52,
+        "host_cpu": 25.0,
+        "host_ram": 95.8
+      },
+      {
+        "done": 20,
+        "queued": 2,
+        "Innodb_row_lock_current_waits": 0,
+        "Innodb_row_lock_time": 166,
+        "Innodb_row_lock_time_avg": 7,
+        "Innodb_row_lock_time_max": 21,
+        "Innodb_row_lock_waits": 21,
+        "goclip_active": 3.0,
+        "goclip_acquisitions": 843.0,
+        "goclip_slow_acquires": 10.0,
+        "goclip_pool_busy": 2.0,
+        "elapsed": 10.5,
+        "host_cpu": 25.0,
+        "host_ram": 95.5
+      },
+      {
+        "done": 22,
+        "Innodb_row_lock_current_waits": 0,
+        "Innodb_row_lock_time": 174,
+        "Innodb_row_lock_time_avg": 7,
+        "Innodb_row_lock_time_max": 21,
+        "Innodb_row_lock_waits": 22,
+        "goclip_active": 4.0,
+        "goclip_acquisitions": 1082.0,
+        "goclip_slow_acquires": 10.0,
+        "goclip_pool_busy": 1.0,
+        "elapsed": 13.5,
+        "host_cpu": 21.1,
+        "host_ram": 95.0
+      },
+      {
+        "done": 23,
+        "Innodb_row_lock_current_waits": 0,
+        "Innodb_row_lock_time": 176,
+        "Innodb_row_lock_time_avg": 7,
+        "Innodb_row_lock_time_max": 21,
+        "Innodb_row_lock_waits": 23,
+        "goclip_active": 2.0,
+        "goclip_acquisitions": 1283.0,
+        "goclip_slow_acquires": 10.0,
+        "goclip_pool_busy": 1.0,
+        "elapsed": 15.59,
+        "host_cpu": 40.5,
+        "host_ram": 95.2
+      }
+    ]
+  },
+  {
+    "clients": 100,
+    "window": 15,
+    "elapsed": 16.17,
+    "requests": 740,
+    "qps": 45.76,
+    "errors": {},
+    "error_rate": 0.0,
+    "ms": {
+      "search": {
+        "n": 161,
+        "p50": 1266.0,
+        "p95": 6047.0,
+        "p99": 10547.0
+      },
+      "feed": {
+        "n": 366,
+        "p50": 1250.0,
+        "p95": 4984.0,
+        "p99": 7844.0
+      },
+      "like": {
+        "n": 129,
+        "p50": 1344.0,
+        "p95": 4782.0,
+        "p99": 8281.0
+      },
+      "comment": {
+        "n": 74,
+        "p50": 1375.0,
+        "p95": 8312.0,
+        "p99": 9250.0
+      },
+      "upload": {
+        "n": 10,
+        "p50": 2813.0,
+        "p95": 6172.0,
+        "p99": 6172.0
+      }
+    },
+    "samples": [
+      {
+        "done": 23,
+        "Innodb_row_lock_current_waits": 0,
+        "Innodb_row_lock_time": 176,
+        "Innodb_row_lock_time_avg": 7,
+        "Innodb_row_lock_time_max": 21,
+        "Innodb_row_lock_waits": 23,
+        "goclip_active": 1.0,
+        "goclip_acquisitions": 1289.0,
+        "goclip_slow_acquires": 10.0,
+        "goclip_pool_busy": 0.0,
+        "elapsed": 1.31,
+        "host_cpu": 36.2,
+        "host_ram": 95.3
+      },
+      {
+        "done": 23,
+        "Innodb_row_lock_current_waits": 1,
+        "Innodb_row_lock_time": 1061,
+        "Innodb_row_lock_time_avg": 32,
+        "Innodb_row_lock_time_max": 216,
+        "Innodb_row_lock_waits": 33,
+        "goclip_active": 2.0,
+        "goclip_acquisitions": 1541.0,
+        "goclip_slow_acquires": 40.0,
+        "goclip_pool_busy": 1.0,
+        "elapsed": 4.94,
+        "host_cpu": 48.3,
+        "host_ram": 95.0
+      },
+      {
+        "done": 24,
+        "Innodb_row_lock_current_waits": 0,
+        "Innodb_row_lock_time": 1197,
+        "Innodb_row_lock_time_avg": 32,
+        "Innodb_row_lock_time_max": 216,
+        "Innodb_row_lock_waits": 37,
+        "goclip_active": 3.0,
+        "goclip_acquisitions": 1864.0,
+        "goclip_slow_acquires": 40.0,
+        "goclip_pool_busy": 0.0,
+        "elapsed": 8.58,
+        "host_cpu": 29.6,
+        "host_ram": 95.1
+      },
+      {
+        "done": 25,
+        "queued": 1,
+        "running": 1,
+        "Innodb_row_lock_current_waits": 0,
+        "Innodb_row_lock_time": 1200,
+        "Innodb_row_lock_time_avg": 31,
+        "Innodb_row_lock_time_max": 216,
+        "Innodb_row_lock_waits": 38,
+        "goclip_active": 7.0,
+        "goclip_acquisitions": 2217.0,
+        "goclip_slow_acquires": 40.0,
+        "goclip_pool_busy": 0.0,
+        "elapsed": 12.8,
+        "host_cpu": 52.2,
+        "host_ram": 95.2
+      },
+      {
+        "done": 28,
+        "running": 1,
+        "Innodb_row_lock_current_waits": 0,
+        "Innodb_row_lock_time": 1205,
+        "Innodb_row_lock_time_avg": 30,
+        "Innodb_row_lock_time_max": 216,
+        "Innodb_row_lock_waits": 40,
+        "goclip_active": 10.0,
+        "goclip_acquisitions": 2526.0,
+        "goclip_slow_acquires": 40.0,
+        "goclip_pool_busy": 4.0,
+        "elapsed": 15.81,
+        "host_cpu": 37.0,
+        "host_ram": 95.4
+      }
+    ]
+  }
+]

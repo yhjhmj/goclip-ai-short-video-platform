@@ -1,0 +1,17 @@
+services:
+  api:
+    image: ${GOCLIP_IMAGE:?Set GOCLIP_IMAGE to a tested image tag}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/readyz', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  worker:
+    image: ${GOCLIP_IMAGE:?Set GOCLIP_IMAGE to a tested image tag}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9091/metrics', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  migrate:
+    image: ${GOCLIP_IMAGE:?Set GOCLIP_IMAGE to a tested image tag}

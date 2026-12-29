@@ -1,12 +1,17 @@
 # GoClip · Python / FastAPI
 
+[工程化操作手册](docs/engineering.md) · [性能与故障演练报告](docs/performance.md) · [离线评测](docs/evaluation-example.md)
+
+Windows 快速启动：在项目目录执行 `.\start.ps1`。登录后从「处理任务」查看进度与重试失败项。
+
+
 硅基流动：在根目录 `.env` 增加 `SILICONFLOW_API_KEY`，重启后自动配置 SenseVoiceSmall、BGE-M3、BGE-Reranker-v2-M3、Qwen3-VL-8B-Instruct。新上传的视频会把音频切片和封面、预览帧发给该平台，向量索引（包括已发布视频的后台补建）和精排会发送相关文本。SenseVoice 返回纯文本时，按 15 秒窗口标记近似播放位置。精排处理前 16 条候选，接口不可用时保留原排序。可在启动前设置对应进程环境变量 `GOCLIP_ASR_ENABLED=0`、`GOCLIP_EMBED_ENABLED=0`、`GOCLIP_RERANK_ENABLED=0`、`GOCLIP_VISION_ENABLED=0` 关闭自动配置。显式提供的各模块 `_URL` 优先，需要自行提供对应的 `_KEY`。
 
 本机未指定 `GOCLIP_QDRANT_URL` 时自动使用 `.goclip/qdrant` 内嵌存储（仅限单 API 进程，不能和其他进程同时打开）；Compose 使用独立 Qdrant 服务。更换向量存储后，索引对账会修复缺失点。已有视频不会自动重新转写或重新生成视觉描述。
 
 本地问答配置放在项目根目录 `.env`（Git 和 Docker 构建均忽略）。设置 `GOCLIP_QA_URL=https://meilinew.com/v1/chat/completions`、`GOCLIP_QA_MODEL=gpt-5.4`、`GOCLIP_QA_KEY`，每项一行。重启 API 生效。已设置进程级 `GOCLIP_QA_URL` 时，需在同一环境设置模型和密钥。`GOCLIP_LOAD_ENV=0` 禁用本地自动加载。容器启动使用 `docker compose --env-file .env -f deployments/docker-compose.yml up -d --build`。问答与证据审查会将问题和检索到的片段发送给所配置的服务。
 
-在项目根目录使用 Python 3.11+ 和 FFmpeg。本机已准备好 .venv 和 FFmpeg，直接执行最后一行即可。
+在项目根目录使用 Python 3.11+ 和 FFmpeg。可通过 requirements-dev.txt 安装内置 FFmpeg 后备程序。
 
 ```powershell
 python -m venv .venv
@@ -20,7 +25,7 @@ python -m venv .venv
 
 可选模型：配置 GOCLIP_VISION、GOCLIP_ASR、GOCLIP_QA、GOCLIP_EMBED 各自的 _URL（完整接口地址）、_MODEL 和 _KEY；向量检索还需要 GOCLIP_QDRANT_URL，可选 GOCLIP_QDRANT_KEY。AI 调用在配置 Redis 时跨 API 和 Worker 共享额度，否则按进程限制 GOCLIP_AI_CONCURRENCY、GOCLIP_AI_RPM。无模型时按标签和文本检索，问答需已有语音转写或画面文字。
 
-测试：安装 pytest 后运行 `python -m pytest test_python.py`。保留 [原 Go 说明](docs/go-legacy.md) 和 `docker compose -f deployments/docker-compose.go.yml up --build` 作为回退入口。
+测试：安装 `requirements-dev.txt` 后运行 `python -m pytest tests -q`。保留 [原 Go 说明](docs/go-legacy.md) 和 `docker compose -f deployments/docker-compose.go.yml up --build` 作为回退入口。
 
 
 ## 热点写入、续传与故障演练
@@ -40,12 +45,12 @@ docker compose -p goclip_lab_py -f deployments/lab.yml up -d --wait
 docker compose -p goclip_lab_py -f deployments/lab.yml down
 ```
 
-测试使用 127.0.0.1 端口 15433–15435 和 18571，实验数据库独立。本机可加 `--before` 使用 .goclip/baseline 中保存的改动前副本；该副本不随仓库提交。
+测试使用 127.0.0.1 端口 15433–15435 和 18571（续传演练使用动态端口），实验数据库独立。本机可加 `--before` 使用 .goclip/baseline 中保存的改动前副本；该副本不随仓库提交。
 
 
 ## 个人知识库与对话
 
-升级已有虚拟环境：`.\.venv\Scripts\python -m pip install -r requirements.txt`，重启 API 和独立 Worker。启动时自动增加表和索引。打开「问视频」，选择收藏、点赞、观看历史或我的发布，也可以点「新建集合」→「加入当前视频」。集合只属于当前账号；每个集合最多 60 条，可移除成员。切换范围会打开新对话。
+升级已有虚拟环境：`.\.venv\Scripts\python -m pip install -r requirements.txt`，重启 API 和独立 Worker。MySQL 需先执行 `python -m alembic upgrade head`，SQLite 默认自动升级。打开「问视频」，选择收藏、点赞、观看历史或我的发布，也可以点「新建集合」→「加入当前视频」。集合只属于当前账号；每个集合最多 60 条，可移除成员。切换范围会打开新对话。
 
 跨视频 SSE 的 `sources` 事件附带 `session_id`。下次请求传回同一 `session_id` 和 `scope`，服务端使用最近三轮问题处理追问；“第二个视频呢”限定在上一轮按引用顺序去重后的第二条视频，并重新检查范围和发布状态。找不到时不扩大范围。历史列表展示最近 30 个会话，每个展示最近 30 轮，可删除整段对话。已保存的答案是当时的快照，不会随视频变化更新。
 
@@ -82,7 +87,7 @@ docker compose -p goclip_lab_py -f deployments/lab.yml down
 
 上传后默认生成 MP4 和双档 HLS（长边上限 640/1280，不放大原片，目标 650/2100 kbps，4 秒切片），失败回退到 MP4。`GOCLIP_HLS=0` 可关闭额外转码。旧视频仍用原来的地址。浏览器优先原生 HLS，必要时按需加载 jsDelivr 的 hls.js 1.6.13。观看进度按账号和视频保存在浏览器，播放时预取下一条的清单或 MP4 前 64 KiB。
 
-启动时为旧库增加热度生成列、HLS 地址和索引。大表请先备份并预留 DDL 时间，已有素材执行一次 `python -m goclip.feed` 补建标题、标签和摘要索引。新发布视频也索引转写和画面文字。关键词按英文单词、中文双字匹配，按 500 词分批写入，结合最近 50 条的子串检索；通用候选在进程内最多复用 3 秒。登录后 `GET /api/v1/library/{discover|following|mine|like|favorite|history}` 返回 20 条和下一页 cursor，按时间和 ID 翻页。
+迁移会为旧库增加热度生成列、HLS 地址和索引。大表请先备份并预留 DDL 时间，已有素材执行一次 `python -m goclip.feed` 补建标题、标签和摘要索引。新发布视频也索引转写和画面文字。关键词按英文单词、中文双字匹配，按 500 词分批写入，结合最近 50 条的子串检索；通用候选在进程内最多复用 3 秒。登录后 `GET /api/v1/library/{discover|following|mine|like|favorite|history}` 返回 20 条和下一页 cursor，按时间和 ID 翻页。
 
 `POST /api/v1/assistant/stream` 使用 Bearer 登录，JSON 示例 `{"text":"Redis 的用途？","history":[]}`，支持最近三次问题。快速问答跳过规划，通常调用两次模型（生成与审查），最多补检一轮。SSE 可先返回进度 stage，校验完成后发送 sources，再按结论发送 delta。仅检索已发布视频；没有模型时展示相关片段。单视频和快速问答只缓存首轮完整通过的结论 300 秒，缓存键包含账号、范围、改写后的问题、模型和原始证据。Redis 共享并发与分钟额度，提供商连续失败三次暂停 30 秒；Redis 配置后故障时暂停模型调用。`/metrics` 的模型指标按进程统计，依赖提供商返回 usage，`GOCLIP_QA_USD_PER_MILLION` 为每百万 token 的美元估价，默认 0，不能替代真实账单。
 

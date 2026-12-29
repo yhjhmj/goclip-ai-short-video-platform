@@ -86,7 +86,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
-    command: ["python", "-c", "from goclip.db import init; init()"]
+    command: ["python", "-m", "alembic", "upgrade", "head"]
     environment:
       GOCLIP_MYSQL_DSN: "root:goclip@tcp(mysql:3306)/goclip?parseTime=true&charset=utf8mb4&loc=Local"
       GOCLIP_SCHEMA_PATH: "/app/deployments/schema.sql"

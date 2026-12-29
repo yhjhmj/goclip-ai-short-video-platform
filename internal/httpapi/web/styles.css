@@ -8,3 +8,9 @@
 .guideOptions option{color:#171923;background:#fff}
 
 #guide{max-height:90dvh;overflow:auto}.guideOptions select{max-width:100%}#turns,#setMembers{max-height:170px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}#turns p{padding:8px;border-left:2px solid #8886}#setMembers button,#turns button{white-space:normal;text-align:left;margin:3px;max-width:100%}
+
+#jobs {width:min(92vw,560px);max-height:80vh;overflow:auto}
+.job-actions{display:flex;align-items:center;gap:10px;margin:16px 0}
+#jobList article{border-top:1px solid #dde4ee;padding:15px 0;overflow-wrap:anywhere}
+#jobList p,#jobList small{display:block;color:#51627a;margin:6px 0;font-size:14px}
+#jobList button,.job-actions button,.job-actions select{border:0;border-radius:12px;background:#eff5ff;padding:9px 14px;color:#164bce}

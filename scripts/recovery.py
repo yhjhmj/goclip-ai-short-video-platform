@@ -32,7 +32,7 @@ subprocess.run(
     ],
     check=True,
 )
-with api() as c:
+with api(dynamic=True) as c:
     name = uuid.uuid4().hex
     token = (
         c.post("/api/v1/auth/register", json={"name": name, "password": "test"})
@@ -53,7 +53,7 @@ with api() as c:
     )
     c.put(url + "/0", headers={"X-Part-SHA256": h}, content=part).raise_for_status()
     assert c.post(url + "/complete", json={"hashes": [h]}).status_code == 409
-with api() as c:
+with api(dynamic=True) as c:
     c.headers["Authorization"] = "Bearer " + token
     assert c.get(url).raise_for_status().json()["parts"] == {"0": h}
     hashes = [h]

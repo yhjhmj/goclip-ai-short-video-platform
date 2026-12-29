@@ -8,14 +8,20 @@ import httpx
 
 from . import budget, telemetry
 from .db import cfg
+from .prompts import PROMPTS
+from .providers import OpenAICompatible, providers
 
 log = logging.getLogger(__name__)
 counts = budget.counts
 client = httpx.Client(timeout=40)
 
 
+default_provider = OpenAICompatible(client)
+
+
 def model(kind, **kwargs):
     with telemetry.span("model." + kind.lower()) as current:
+        current.set_attribute("model.name", cfg(kind + "_MODEL"))
         result = _model(kind, **kwargs)
         current.set_attribute("model.available", bool(result))
         if not result:
@@ -31,14 +37,7 @@ def _model(kind, **kwargs):
         with budget.permit(kind) as ok:
             if not ok:
                 return {}
-            key = cfg(kind + "_KEY")
-            result = client.post(
-                url, headers={"Authorization": "Bearer " + key} if key else {}, **kwargs
-            )
-            result.raise_for_status()
-            data = result.json()
-            if not isinstance(data, dict):
-                raise ValueError("bad provider response")
+            data = providers.get(kind, default_provider).request(kind, **kwargs)
             budget.usage(kind, data)
             return data
     except (httpx.HTTPError, ValueError):
@@ -75,10 +74,7 @@ def metadata(v, images):
         content = [
             {
                 "type": "text",
-                "text": "根据画面生成 JSON：title、summary、tags 字符串数组。用户描述："
-                + title
-                + " "
-                + desc,
+                "text": PROMPTS["metadata"] + title + " " + desc,
             }
         ]
         for path in images:

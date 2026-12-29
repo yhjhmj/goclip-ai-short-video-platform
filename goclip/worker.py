@@ -13,18 +13,30 @@ from sqlalchemy import text
 
 from . import ai, feed, outbox, telemetry, timeline
 from .checkpoints import step
+from .prompts import PROMPT_ID
 from .db import DATA, ROOT, cfg, first, init, uid, video, write
 
 log = logging.getLogger(__name__)
-FFMPEG = str(
-    cfg(
-        "FFMPEG",
-        shutil.which("ffmpeg")
-        or next(
-            ROOT.glob(".local-media/imageio_ffmpeg/binaries/ffmpeg*.exe"), "ffmpeg"
-        ),
-    )
-)
+
+
+def ffmpeg_binary():
+    if cfg("FFMPEG"):
+        return cfg("FFMPEG")
+    if path := shutil.which("ffmpeg"):
+        return path
+    try:
+        from imageio_ffmpeg import get_ffmpeg_exe
+
+        return get_ffmpeg_exe()
+    except (ImportError, RuntimeError):
+        return str(
+            next(
+                ROOT.glob(".local-media/imageio_ffmpeg/binaries/ffmpeg*.exe"), "ffmpeg"
+            )
+        )
+
+
+FFMPEG = ffmpeg_binary()
 BUCKET = cfg("MINIO_BUCKET", "goclip-media")
 BASE = DATA / "media"
 BASE.mkdir(exist_ok=True)
@@ -176,6 +188,17 @@ def hls(play, prefix):
     return "/api/v1/media/" + prefix + "master.m3u8"
 
 
+def stage(vid, owner, name):
+    with write() as c:
+        if not c.execute(
+            text(
+                "UPDATE python_jobs SET stage=:stage WHERE video_id=:v AND owner=:owner AND state='running'"
+            ),
+            dict(v=vid, owner=owner, stage=name),
+        ).rowcount:
+            raise RuntimeError("lease lost")
+
+
 def process(vid, owner):
     v = video(vid)
     if v["status"] not in ("UPLOADED", "TRANSCODING", "AI_REVIEWING"):
@@ -272,15 +295,17 @@ def process(vid, owner):
                     playlist = hls(play, prefix)
                 except Exception:
                     log.exception("HLS unavailable, publishing MP4 for %s", vid)
+            stage(vid, owner, "timeline")
             parts = timeline.build(play, duration, ff, FFMPEG, vid)
             if parts:
                 path = root / "transcript.json"
                 path.write_text(json.dumps(parts), encoding="utf8")
                 put(prefix + "transcript.json", path)
+        stage(vid, owner, "review")
         title, summary, tags = step(
             vid,
             "metadata",
-            [v["object_key"], cfg("VISION_MODEL")],
+            [v["object_key"], cfg("VISION_MODEL"), PROMPT_ID],
             lambda: ai.metadata(v, images),
         )
         content = " ".join([title, v["description"] or "", summary, *tags])
@@ -288,6 +313,7 @@ def process(vid, owner):
             w in content.lower()
             for w in ["nsfw", "violence", "spam", "赌博", "色情", "暴力"]
         )
+        stage(vid, owner, "publish")
         with write() as c:
             changed = c.execute(
                 text(
@@ -318,7 +344,7 @@ def process(vid, owner):
                     v["created_at"],
                 )
         if changed and not rejected:
-            feed.candidates.cache_clear()
+            feed.clear_candidates()
 
 
 LEASE = max(6, int(cfg("LEASE_SECONDS", "45")))
@@ -345,7 +371,7 @@ def run_one(vid, delivered=False):
     with write() as c:
         claimed = c.execute(
             text(
-                "UPDATE python_jobs SET owner=:owner,state='running',lease=:lease,available=0,attempts=attempts+1 WHERE video_id=:id AND state IN ('queued','running') AND lease<:now AND (available<=:now OR :delivered=1)"
+                "UPDATE python_jobs SET owner=:owner,state='running',stage='transcode',started_at=:now,finished_at=NULL,error_code=NULL,lease=:lease,available=0,attempts=attempts+1 WHERE video_id=:id AND state IN ('queued','running') AND lease<:now AND (available<=:now OR :delivered=1)"
             ),
             dict(
                 id=vid,
@@ -370,9 +396,9 @@ def run_one(vid, delivered=False):
         with write() as c:
             if c.execute(
                 text(
-                    "UPDATE python_jobs SET state='failed',lease=0 WHERE video_id=:id AND owner=:owner"
+                    "UPDATE python_jobs SET state='failed',error_code='RecoveryLimit',finished_at=:end,lease=0 WHERE video_id=:id AND owner=:owner"
                 ),
-                dict(id=vid, owner=owner),
+                dict(id=vid, owner=owner, end=int(time.time())),
             ).rowcount:
                 c.execute(
                     text(
@@ -384,12 +410,14 @@ def run_one(vid, delivered=False):
     stop = threading.Event()
     heartbeat = threading.Thread(target=renew, args=(stop, vid, owner), daemon=True)
     heartbeat.start()
+    error = None
     state = "done"
     try:
         link = first("SELECT parent FROM job_traces WHERE video_id=:v", v=vid)
         with telemetry.span("video.process", link["parent"] if link else None):
             process(vid, owner)
-    except Exception:
+    except Exception as exc:
+        error = type(exc).__name__[:80]
         log.exception("pipeline failed %s", vid)
         state = "failed" if attempts >= 4 else "queued"
     finally:
@@ -398,10 +426,12 @@ def run_one(vid, delivered=False):
     with write() as c:
         ok = c.execute(
             text(
-                "UPDATE python_jobs SET state=:state,available=:due,lease=0 WHERE video_id=:id AND owner=:owner"
+                "UPDATE python_jobs SET state=:state,available=:due,lease=0,error_code=:err,finished_at=:end WHERE video_id=:id AND owner=:owner"
             ),
             dict(
                 state=state,
+                err=error,
+                end=int(time.time()) if state != "queued" else None,
                 due=int(time.time()) + min(60, 2**attempts),
                 id=vid,
                 owner=owner,

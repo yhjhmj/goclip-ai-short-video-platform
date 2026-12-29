@@ -546,3 +546,53 @@ $('guideForm').onsubmit=async e=>{
     for(const t of previous.turns.slice(0,-1))addTurn(t.question,t.answer,t.refs);
   }catch(err){answer.textContent=err.message;}finally{busy=false;controls.forEach(b=>b.disabled=false);}
 };
+
+
+// Job actions are scoped to the signed-in creator by the API.
+let jobRequest = 0;
+async function loadJobs() {
+  const request = ++jobRequest, list = $('jobList');
+  const states = {running:'处理中', queued:'排队中', failed:'失败', done:'处理完成', ready:'已就绪', pending:'待处理'};
+  const stages = {transcode:'视频转码', timeline:'语音与画面识别', review:'内容审核', publish:'发布'};
+  list.textContent = '正在加载…';
+  try {
+    const filter = $('jobFilter').value;
+    const result = await api('/api/v1/jobs' + (filter ? '?state=' + filter : ''));
+    if (request !== jobRequest) return;
+    list.replaceChildren();
+    if (!result.items.length) list.textContent = '暂无对应的处理任务';
+    for (const job of result.items) {
+      const card = document.createElement('article');
+      const line = (tag, text) => {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        card.append(node);
+        return node;
+      };
+      line('strong', job.title || '未命名视频');
+      const label = job.video_status === 'REVIEW_REJECTED' ? '审核未通过' : states[job.state];
+      const seconds = job.finished_at && job.started_at ? ` · 最近耗时 ${Math.max(0,job.finished_at-job.started_at)} 秒` : '';
+      line('p', `${label} · 尝试 ${job.attempts} 次${seconds}`);
+      if (job.stage && job.state !== 'done') line('small', [stages[job.stage],job.error_code].filter(Boolean).join(' · '));
+      if (job.index_state && result.index_enabled) line('p', `检索索引：${states[job.index_state] || job.index_state} · ${job.indexed}/${job.expected} ${job.index_error || ''}`);
+      const index = job.index_state === 'failed' && result.index_enabled;
+      if (job.state === 'failed' || index) {
+        const retry = line('button',index ? '重试索引' : '重试视频处理');
+        retry.onclick = async () => {
+          retry.disabled = true;
+          try {
+            await api(`/api/v1/jobs/${encodeURIComponent(job.video_id)}/retry?kind=${index?'index':'video'}`,{method:'POST'});
+            await loadJobs();
+          } catch (e) { retry.disabled = false; toast(e.message); }
+        };
+      }
+      list.append(card);
+    }
+  } catch (e) { if (request === jobRequest) list.textContent = e.message; }
+}
+$('openJobs').onclick = () => {
+  if (!state.user) return openAccount();
+  $('jobs').showModal();
+  loadJobs();
+};
+$('jobFilter').onchange = $('refreshJobs').onclick = loadJobs;

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from goclip import agent, ai, retrieval
 from goclip.db import cfg
+from goclip.prompts import PROMPT_ID
 
 
 def evaluate(dataset, live=False):
@@ -37,6 +38,10 @@ def evaluate(dataset, live=False):
         if live
         else "offline, fixture similarity scores",
         "cases": len(cases),
+        "prompt": PROMPT_ID,
+        "models": {kind: cfg(kind + "_MODEL") for kind in ("QA", "EMBED")}
+        if live
+        else {},
         "results": {},
     }
     for variant in ["bm25", "vector", "rrf", "rerank", "rerank+ocr"]:
@@ -151,6 +156,11 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", type=Path, default=Path("docs/eval-sample.json"))
     parser.add_argument("--output", type=Path, default=Path(".goclip/evaluation"))
     parser.add_argument("--live", action="store_true")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Enforce regression thresholds after writing the report",
+    )
     args = parser.parse_args()
     report = evaluate(json.loads(args.dataset.read_text("utf-8-sig")), args.live)
     args.output.parent.mkdir(exist_ok=True, parents=True)
@@ -185,3 +195,18 @@ if __name__ == "__main__":
         )
     args.output.with_suffix(".md").write_text("\n".join(lines) + "\n", "utf8")
     print("\n".join(lines))
+    if args.check:
+        metrics = report["results"]["rerank+ocr"]["metrics"]
+        thresholds = (
+            {
+                "recall5": 0.85,
+                "citation_relevance": 0.9,
+                "correct_refusal": 0.9,
+                "answered": 0.8,
+            }
+            if args.live
+            else {"recall5": 1, "mrr": 1, "empty_correct": 1}
+        )
+        failed = [name for name, v in thresholds.items() if metrics.get(name, -1) < v]
+        if failed:
+            raise SystemExit("Regression: " + ", ".join(failed))

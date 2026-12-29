@@ -52,7 +52,8 @@ def span(name, link=None):
 
 
 class Requests:
-    def __init__(self, app):
+    def __init__(self, app, metrics):
+        self.metrics = metrics
         self.app = app
 
     async def __call__(self, scope, receive, send):
@@ -83,4 +84,11 @@ class Requests:
                         current.set_status(trace.StatusCode.ERROR)
                 await send(message)
 
-            await self.app(scope, receive, response)
+            start = time.monotonic()
+            self.metrics["active"] += 1
+            try:
+                await self.app(scope, receive, response)
+            finally:
+                self.metrics["active"] -= 1
+                self.metrics["requests_total"] += 1
+                self.metrics["request_seconds_sum"] += time.monotonic() - start

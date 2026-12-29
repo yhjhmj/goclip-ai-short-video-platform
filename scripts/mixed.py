@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 import jwt
 import psutil
-from lab import api, base, init, lab, process
+from lab import api, init, lab, process
 from sqlalchemy.exc import SQLAlchemyError
 
 from goclip.db import first, rows, secret
@@ -43,6 +43,7 @@ def sample():
 
 
 async def run(count, seconds, clip, monitor):
+    base = str(monitor.base_url).rstrip("/")
     totals = defaultdict(list)
     errors = Counter()
     samples = []
@@ -59,7 +60,9 @@ async def run(count, seconds, clip, monitor):
                 current.update(
                     {
                         k: float(v)
-                        for k, v in (line.split() for line in resp.text.splitlines())
+                        for fields in (line.split() for line in resp.text.splitlines())
+                        if len(fields) == 2
+                        for k, v in [fields]
                         if k
                         in (
                             "goclip_pool_busy",
@@ -171,6 +174,7 @@ async def main():
         choices=["mixed", "optimized", "soak", "remaining", "verified"],
         default="mixed",
     )
+    parser.add_argument("--before", action="store_true")
     args = parser.parse_args()
     if args.seconds <= 0 or not all(1 <= n <= 500 for n in args.steps):
         parser.error("invalid duration or concurrency")
@@ -181,9 +185,12 @@ async def main():
     path = lab / "mixed.mp4"
     ff("-f", "lavfi", "-i", "testsrc2=s=320x240:d=2", "-c:v", "libx264", path)
     reports = []
-    with api(), process("mixed-worker", "goclip.worker") as worker:
+    with (
+        api(dynamic=True) as readiness,
+        process("mixed-worker", "goclip.worker") as worker,
+    ):
         async with httpx.AsyncClient(
-            base_url=base, trust_env=False, timeout=60
+            base_url=readiness.base_url, trust_env=False, timeout=60
         ) as monitor:
             for count in args.steps:
                 reports.append(

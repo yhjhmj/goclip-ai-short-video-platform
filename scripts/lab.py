@@ -18,6 +18,18 @@ lab = root / ".goclip" / "bench"
 lab.mkdir(exist_ok=True, parents=True)
 source = root / ".goclip" / "baseline" if "--before" in sys.argv else root
 sys.path.insert(0, str(source))
+if source != root and not (source / "goclip/main.py").is_file():
+    raise SystemExit("Missing .goclip/baseline: supply the baseline source tree first")
+ffmpeg = os.getenv("GOCLIP_FFMPEG")
+if not ffmpeg:
+    import shutil
+
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        import imageio_ffmpeg
+
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+os.environ.pop("SILICONFLOW_API_KEY", None)
 for k in list(os.environ):
     if k.startswith("GOCLIP_"):
         del os.environ[k]
@@ -27,9 +39,9 @@ os.environ.update(
     GOCLIP_RABBITMQ_URL="amqp://lab:labonly@127.0.0.1:15435/%2F",
     GOCLIP_DATA_DIR=str(lab),
     GOCLIP_LEASE_SECONDS="6",
-    GOCLIP_FFMPEG=str(
-        next(root.glob(".local-media/imageio_ffmpeg/binaries/ffmpeg*.exe"), "ffmpeg")
-    ),
+    GOCLIP_FFMPEG=ffmpeg,
+    GOCLIP_LOAD_ENV="0",
+    GOCLIP_AUTO_MIGRATE="1",
 )
 from goclip import feed
 from goclip.db import init
@@ -65,14 +77,17 @@ def wait(fn, seconds=20):
 
 
 @contextlib.contextmanager
-def api():
+def api(*, dynamic=False):
     with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 18571))
+        probe.bind(("127.0.0.1", 0 if dynamic else 18571))
+        port = probe.getsockname()[1]
     with (
         process(
-            "api", "uvicorn", "goclip.main:app", "--port", "18571", "--no-access-log"
+            "api", "uvicorn", "goclip.main:app", "--port", str(port), "--no-access-log"
         ) as api_process,
-        httpx.Client(base_url=base, timeout=30, trust_env=False) as c,
+        httpx.Client(
+            base_url=f"http://127.0.0.1:{port}", timeout=30, trust_env=False
+        ) as c,
     ):
         wait(lambda: c.get("/healthz").is_success)
         assert api_process.poll() is None

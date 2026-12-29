@@ -1,19 +1,44 @@
 name: GoClip checks
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   api:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOCLIP_LOAD_ENV: '0'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: pip install -r requirements.txt pytest ruff
-      - run: ruff check --select E9,F goclip scripts/*.py test_python.py
+      - run: python -m pip install -r requirements-dev.txt
+      - run: ruff check --select E9,F goclip scripts migrations tests
       - run: node --check internal/httpapi/web/app.js
-      - run: python -m pytest test_python.py -q
-      - run: docker compose -f deployments/docker-compose.yml --profile gateway config -q
-      - run: docker build -t goclip:ci .
+      - run: python -m pytest tests -q
+      - run: python -m scripts.evaluate --check --output reports/offline
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-evaluation
+          path: reports/
+      - run: docker compose -f deployments/docker-compose.yml -f deployments/observability.yml --profile gateway config -q
+      - run: docker compose -p goclip_ci -f deployments/lab.yml up -d --wait
+      - run: python scripts/recovery.py
+      - run: docker compose -p goclip_ci -f deployments/lab.yml down -v
+        if: always()
+      - run: docker build -t goclip:${{ github.sha }} .
+      - name: Run isolated staging smoke test
+        run: python scripts/release.py smoke goclip:${{ github.sha }}
+      - name: Export tested image on release tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: docker save goclip:${{ github.sha }} | gzip > goclip.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: goclip-${{ github.sha }}
+          path: goclip.tar.gz
+          retention-days: 14

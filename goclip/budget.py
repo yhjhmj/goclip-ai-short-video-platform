@@ -6,6 +6,13 @@ import time
 import uuid
 
 import redis
+from prometheus_client import Counter
+
+model_tokens = Counter("goclip_provider_tokens", "Reported tokens", ["kind"])
+model_cost = Counter("goclip_provider_cost_usd", "Estimated costs", ["kind"])
+missing_usage = Counter(
+    "goclip_provider_missing_usage", "Missing usage or price", ["kind", "field"]
+)
 
 from .db import cfg
 
@@ -39,9 +46,18 @@ def bump(key, value=1):
 
 def usage(kind, data):
     u = data.get("usage") or {}
-    tokens = int(u.get("total_tokens") or 0)
+    if not isinstance(u, dict) or u.get("total_tokens") is None:
+        missing_usage.labels(kind, "tokens").inc()
+        return
+    tokens = max(0, int(u["total_tokens"]))
+    rate = float(cfg(kind + "_USD_PER_MILLION", "0"))
+    model_tokens.labels(kind).inc(tokens)
+    if rate > 0:
+        model_cost.labels(kind).inc(tokens * rate / 1e6)
+    else:
+        missing_usage.labels(kind, "price").inc()
     bump("tokens", tokens)
-    bump("cost_microusd", round(tokens * float(cfg(kind + "_USD_PER_MILLION", "0"))))
+    bump("cost_microusd", round(tokens * max(rate, 0)))
 
 
 @contextlib.contextmanager

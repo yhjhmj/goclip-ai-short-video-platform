@@ -29,11 +29,13 @@ def enqueue(c, vid):
     )
 
 
-def reconcile():
+def reconcile(*, enabled=True):
     with write() as c:
         c.execute(
             text("DELETE FROM ai_steps WHERE expires<:now"), {"now": int(time.time())}
         )
+        if not enabled:
+            return
         verb = "INSERT OR IGNORE" if sqlite else "INSERT IGNORE"
         c.execute(
             text(
@@ -163,7 +165,7 @@ def loop(stop, transcript):
         try:
             enabled = all(cfg(x) for x in ("QDRANT_URL", "EMBED_URL", "EMBED_MODEL"))
             if time.monotonic() >= maintenance:
-                reconcile()
+                reconcile(enabled=enabled)
                 maintenance = time.monotonic() + 60
             if not enabled or not process(transcript):
                 stop.wait(1)

@@ -46,7 +46,7 @@ def speech(play, duration, ff, job=None):
             log.info("No audio at %ss", offset)
             continue
 
-        def transcribe():
+        def request_asr():
             with audio.open("rb") as f:
                 return ai.model(
                     "ASR",
@@ -59,6 +59,21 @@ def speech(play, duration, ff, job=None):
                     },
                     files={"file": ("audio.mp3", f, "audio/mpeg")},
                 )
+
+        def transcribe():
+            # Retry only this window; never cache an unavailable response.
+            for attempt in range(2):
+                data = request_asr()
+                if data:
+                    return data
+                if not attempt:
+                    from time import sleep
+
+                    sleep(0.25)
+            from .telemetry import events
+
+            events.labels("asr_window_missing").inc()
+            return {}
 
         data = step(
             job, f"asr:{offset}", [cfg("ASR_MODEL"), duration, window], transcribe
