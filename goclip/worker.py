@@ -135,6 +135,40 @@ def ff(*args):
     ).stdout.decode()
 
 
+def media_duration(play, progress):
+    # Multi-output FFmpeg progress can report a still image's clock rather
+    # than the final MP4 duration. Probe only the locally encoded output.
+    probe = shutil.which("ffprobe")
+    if probe:
+        try:
+            value = subprocess.check_output(
+                [
+                    probe,
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "format=duration",
+                    "-of",
+                    "default=nw=1:nk=1",
+                    str(play),
+                ],
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+            )
+            return max(1, round(float(value)))
+        except (OSError, subprocess.SubprocessError, ValueError, OverflowError):
+            log.warning("Unable to read MP4 duration; using encoder progress")
+    # Standalone imageio-ffmpeg distributions do not include ffprobe.
+    return max(
+        [1]
+        + [
+            round(int(line.partition("=")[2]) / 1e6)
+            for line in progress.splitlines()
+            if line.startswith("out_time_us=") and line.partition("=")[2].isdigit()
+        ]
+    )
+
+
 def hls(play, prefix):
     root = play.parent / "hls"
     root.mkdir()
@@ -258,22 +292,14 @@ def process(vid, owner):
                     "1",
                     images[1],
                 )
-                duration = max(
-                    [1]
-                    + [
-                        round(int(x.split("=")[1]) / 1e6)
-                        for x in progress.splitlines()
-                        if x.startswith("out_time_us=")
-                        and x.partition("=")[2].isdigit()
-                    ]
-                )
+                duration = media_duration(play, progress)
                 for i, path in enumerate([play, *images]):
                     put(prefix + path.name, path)
                     urls[i] = "/api/v1/media/" + prefix + path.name
                 return [duration, prefix]
 
             duration, stored = step(
-                vid, "transcode", [v["object_key"], "v1"], transcode
+                vid, "transcode", [v["object_key"], "v2"], transcode
             )
             if stored != prefix:
                 for i, path in enumerate([play, *images]):
